@@ -1,0 +1,3058 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Theo Jansen Mini Strandbeest · 大人的科學 Vol.03 純代碼 3D 機構模擬</title>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+  <style>
+    :root {
+      --bg-glass: rgba(18, 25, 36, 0.72);
+      --border-glass: rgba(255, 255, 255, 0.16);
+      --text-main: #f3f6fa;
+      --text-muted: #a6b4c7;
+      --accent: #38bdf8;
+      --accent-warm: #f59e0b;
+      --pass: #10b981;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: -apple-system, BlinkMacSystemFont, "Noto Sans TC", "Segoe UI", Roboto, sans-serif;
+      background: #8fb8df;
+      color: var(--text-main);
+      user-select: none;
+    }
+
+    #viewport {
+      position: fixed;
+      inset: 0;
+    }
+
+    /* Top-left Title Badge */
+    .title-badge {
+      position: fixed;
+      top: 16px;
+      left: 16px;
+      padding: 12px 16px;
+      background: var(--bg-glass);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--border-glass);
+      border-radius: 14px;
+      box-shadow: 0 8px 28px rgba(0, 0, 0, 0.22);
+      pointer-events: none;
+      max-width: 340px;
+    }
+    .title-badge h1 {
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      color: #fff;
+    }
+    .title-badge .sub {
+      font-size: 11.5px;
+      color: var(--text-muted);
+      margin-top: 3px;
+    }
+    .verify-pill {
+      display: inline-block;
+      margin-top: 7px;
+      padding: 3px 8px;
+      font-size: 10.5px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.1);
+      color: var(--text-muted);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+    }
+    .verify-pill.pass {
+      background: rgba(16, 185, 129, 0.18);
+      border-color: rgba(16, 185, 129, 0.45);
+      color: #6ee7b7;
+    }
+
+    /* Top-right Glassmorphism Control Panel */
+    .control-panel {
+      position: fixed;
+      top: 16px;
+      right: 16px;
+      width: 300px;
+      max-height: calc(100vh - 32px);
+      overflow-y: auto;
+      background: var(--bg-glass);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid var(--border-glass);
+      border-radius: 16px;
+      box-shadow: 0 12px 36px rgba(0, 0, 0, 0.28);
+      font-size: 12.5px;
+    }
+
+    .panel-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 14px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    }
+    .panel-header span {
+      font-weight: 700;
+      font-size: 13px;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: #e2e8f0;
+    }
+    .btn-mini {
+      background: rgba(255, 255, 255, 0.1);
+      color: #e2e8f0;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 8px;
+      padding: 3px 9px;
+      font-size: 11px;
+      cursor: pointer;
+    }
+    .btn-mini:hover {
+      background: rgba(255, 255, 255, 0.2);
+    }
+
+    .panel-body {
+      padding: 12px 14px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .hidden {
+      display: none !important;
+    }
+
+    .section-label {
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .section-label .val {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      color: var(--accent);
+      font-weight: 600;
+    }
+
+    .seg-group {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+    .seg-btn, .action-btn {
+      padding: 7px 10px;
+      border-radius: 9px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.06);
+      color: #dbe4f0;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.16s ease;
+      text-align: center;
+    }
+    .seg-btn:hover, .action-btn:hover {
+      background: rgba(255, 255, 255, 0.14);
+    }
+    .seg-btn.active, .action-btn.active {
+      background: rgba(56, 189, 248, 0.24);
+      border-color: rgba(56, 189, 248, 0.65);
+      color: #fff;
+    }
+    .action-btn {
+      width: 100%;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+
+    .step-box {
+      margin-top: 6px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+    }
+    .step-box .st-title {
+      font-size: 12px;
+      font-weight: 700;
+      color: #fde68a;
+    }
+    .step-box .st-desc {
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-top: 3px;
+      line-height: 1.45;
+    }
+
+    .checks-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 7px;
+    }
+    .chk-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 8px;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      cursor: pointer;
+      font-size: 11.5px;
+    }
+    .chk-item input {
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+
+    /* Bottom-left Telemetry Strip */
+    .telemetry-bar {
+      position: fixed;
+      bottom: 16px;
+      left: 16px;
+      display: flex;
+      gap: 14px;
+      padding: 9px 14px;
+      background: var(--bg-glass);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--border-glass);
+      border-radius: 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11.5px;
+      pointer-events: none;
+    }
+    .tel-item {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .tel-k {
+      font-size: 9.5px;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+    .tel-v {
+      color: #fff;
+      font-weight: 700;
+    }
+
+    /* Clicked Part Inspector Card */
+    .part-inspector {
+      position: fixed;
+      bottom: 16px;
+      right: 16px;
+      width: 280px;
+      padding: 12px 14px;
+      background: rgba(15, 23, 36, 0.86);
+      backdrop-filter: blur(16px);
+      border: 1px solid rgba(245, 158, 11, 0.55);
+      border-radius: 14px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+    }
+    .pi-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .pi-code {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 6px;
+      background: rgba(245, 158, 11, 0.25);
+      color: #fcd34d;
+      font-family: ui-monospace, monospace;
+      font-weight: 700;
+      font-size: 12px;
+    }
+    .pi-name {
+      font-size: 13px;
+      font-weight: 700;
+      margin-top: 6px;
+      color: #fff;
+    }
+    .pi-meta {
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-top: 4px;
+      display: flex;
+      justify-content: space-between;
+    }
+  </style>
+</head>
+<body>
+  <div id="viewport"></div>
+
+  <!-- Title Badge -->
+  <div class="title-badge">
+    <h1>Theo Jansen Mini Strandbeest</h1>
+    <div class="sub">大人的科學 Vol.03 · 純代碼程序化 3D 機構模擬（點擊零件可檢視編號）</div>
+    <div id="verify-badge" class="verify-pill">驗證中…</div>
+  </div>
+
+  <!-- Engineering Control Panel -->
+  <aside class="control-panel">
+    <div class="panel-header">
+      <span>機構控制面板</span>
+      <button id="btn-collapse" class="btn-mini">收合</button>
+    </div>
+
+    <div id="panel-body" class="panel-body">
+      <!-- 1. Power Mode -->
+      <div>
+        <div class="section-label"><span>1. 動力模式</span><span class="val">減速比 13.5:1</span></div>
+        <div class="seg-group">
+          <button id="btn-mode-wind" class="seg-btn active">🌬️ 風力驅動</button>
+          <button id="btn-mode-manual" class="seg-btn">🖐️ 手搖模式</button>
+        </div>
+
+        <div id="wind-controls" style="margin-top: 9px; display: flex; flex-direction: column; gap: 7px;">
+          <button id="btn-wind-toggle" class="action-btn active">🌬️ 吹風中 (點擊暫停)</button>
+          <div class="section-label" style="margin-bottom: 0;">
+            <span>風速強度</span><span id="val-wind-speed" class="val">1.0×</span>
+          </div>
+          <input id="slider-wind-speed" type="range" min="0" max="2.5" step="0.1" value="1.0" />
+        </div>
+
+        <div id="manual-controls" class="hidden" style="margin-top: 9px; display: flex; flex-direction: column; gap: 7px;">
+          <button id="btn-manual-play" class="action-btn active">🖐️ 手搖中 (點擊暫停)</button>
+          <div class="section-label" style="margin-bottom: 0;">
+            <span>手搖速度與方向</span><span id="val-manual-speed" class="val">1.0× · 正轉 (左行)</span>
+          </div>
+          <input id="slider-manual-speed" type="range" min="-2.0" max="2.0" step="0.1" value="1.0" />
+        </div>
+      </div>
+
+      <!-- 2. Assembly Step & Explode -->
+      <div>
+        <div class="section-label"><span>2. 說明書步驟分解 (1835_beest.pdf)</span></div>
+        <input id="slider-step" type="range" min="1" max="11" step="1" value="11" />
+        <div class="step-box">
+          <div id="step-title" class="st-title">Step 11 · 五葉 PET 風車與短軸組裝完成</div>
+          <div id="step-desc" class="st-desc">將 5 片半透明 PET 扇葉固定於風車座，以短鐵軸與小矽膠管裝於頂端！</div>
+        </div>
+
+        <div class="section-label" style="margin-top: 10px;">
+          <span>爆炸圖展開 (Exploded View)</span><span id="val-explode" class="val">0%</span>
+        </div>
+        <div style="display: flex; gap: 8px; align-items: center;">
+          <input id="slider-explode" type="range" min="0" max="1" step="0.02" value="0" />
+          <button id="btn-explode-toggle" class="btn-mini" style="white-space: nowrap;">一鍵爆炸</button>
+        </div>
+      </div>
+
+      <!-- 3. X-Ray & Debug -->
+      <div>
+        <div class="section-label"><span>3. 機構除錯與視角</span></div>
+        <div class="checks-grid">
+          <label class="chk-item"><input id="chk-footpath" type="checkbox" />D 型足跡軌跡</label>
+          <label class="chk-item"><input id="chk-wireframe" type="checkbox" />關節座標線框</label>
+          <label class="chk-item"><input id="chk-xray" type="checkbox" />X-Ray 透視</label>
+          <label class="chk-item"><input id="chk-follow" type="checkbox" checked />鏡頭跟隨</label>
+        </div>
+      </div>
+
+      <button id="btn-reset" class="action-btn">↺ 重設視角與位置</button>
+    </div>
+  </aside>
+
+  <!-- Telemetry Bar -->
+  <div class="telemetry-bar">
+    <div class="tel-item"><span class="tel-k">曲軸角度 θ</span><span id="tel-theta" class="tel-v">0°</span></div>
+    <div class="tel-item"><span class="tel-k">風扇 / 曲軸轉速</span><span id="tel-turbine" class="tel-v">0 RPM</span></div>
+    <div class="tel-item"><span class="tel-k">前進距離</span><span id="tel-dist" class="tel-v">0 mm</span></div>
+  </div>
+
+  <!-- Clicked Part Inspector -->
+  <div id="part-inspector" class="part-inspector hidden">
+    <div class="pi-top">
+      <span id="pi-code" class="pi-code">(A)</span>
+      <button id="pi-close" class="btn-mini">✕</button>
+    </div>
+    <div id="pi-name" class="pi-name">Lower triangle</div>
+    <div class="pi-meta">
+      <span id="pi-mat">ABS 米白塑膠</span>
+      <span id="pi-step">Step 1</span>
+    </div>
+  </div>
+
+  <!-- STRANDBEEST_BUNDLE_START -->
+  <script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+// ===== src/kinematics.js =====
+/**
+ * Theo Jansen Mini Strandbeest (Gakken Otona no Kagaku Vol.03)
+ * Pure mathematical 2D planar linkage solver using Two-Circle Intersection.
+ * Zero keyframes, zero stretching — 100% rigid-body geometry.
+ */
+
+// Theo Jansen's 11 Holy Numbers (in mm-equivalent units)
+// Scaled to world units via SCALE = 0.1 (1 world unit = 10 mm)
+const SCALE = 0.1;
+
+const JANSEN = Object.freeze({
+  a: 38.0, // Horizontal distance from crankshaft center O to frame pivot P
+  b: 41.5, // Upper triangle (B): P -> U
+  c: 39.3, // Connecting rod (large) (C): P -> L
+  d: 40.1, // Upper triangle (B): P -> W
+  e: 55.8, // Upper triangle (B): U -> W
+  f: 39.4, // Connecting rod (small) (D): W -> V
+  g: 36.7, // Lower triangle (A): L -> V
+  h: 65.7, // Lower triangle (A): V -> T (foot tip)
+  i: 49.0, // Lower triangle (A): L -> T (foot tip)
+  j: 50.0, // Single-action rod (small) (E): K -> U
+  k: 61.9, // Single-action rod (large, curved) (F): K -> L
+  l: 7.8,  // Vertical offset of frame pivot P below crankshaft center O
+  m: 15.0, // Crankshaft throw radius O -> K
+});
+
+// Gear train teeth counts (from 1835_beest.pdf two-stage reduction)
+const GEARS = Object.freeze({
+  turbinePinion: 12,     // Integrated pinion on Wind turbine base
+  largeOuter: 54,        // Cogwheel (large) outer gear
+  largeInnerPinion: 12,  // Cogwheel (large) inner pinion
+  smallOuter: 36,        // Cogwheel (small) on crankshaft
+  // Stage 1: turbine -> largeOuter (ratio 54/12 = 4.5, opposite dir)
+  // Stage 2: largeInner -> smallOuter (ratio 36/12 = 3.0, opposite dir)
+  // Total: turbine spins 13.5x faster than crankshaft, same direction
+  stage1Ratio: 54 / 12,
+  stage2Ratio: 36 / 12,
+  totalRatio: (54 / 12) * (36 / 12),
+});
+
+// 6 leg pairs (12 legs) across 2 coupled 3-throw crankshafts.
+// Per 1835_beest.pdf [3]-1: Half 2 is rotated 180° relative to Half 1
+// so all 6 leg pairs occupy distinct 60° phases around the full cycle.
+const LEG_PAIR_PHASES_DEG = Object.freeze([0, 120, 240, 180, 300, 60]);
+const LEG_PAIR_PHASES_RAD = Object.freeze(
+  LEG_PAIR_PHASES_DEG.map((deg) => (deg * Math.PI) / 180)
+);
+
+/**
+ * Exact two-circle intersection in 2D.
+ * Returns the intersection point (x, y) of circle (x1, y1, r1) and (x2, y2, r2).
+ * `sign` (+1 or -1) selects which side of the directed segment P1 -> P2.
+ */
+function circleIntersection(x1, y1, r1, x2, y2, r2, sign = 1) {
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const distSq = dx * dx + dy * dy;
+  const dist = Math.sqrt(distSq);
+
+  if (dist < 1e-9) {
+    throw new Error('Concentric circles in linkage solver');
+  }
+
+  const a = (r1 * r1 - r2 * r2 + distSq) / (2 * dist);
+  const hSq = r1 * r1 - a * a;
+  if (hSq < -1e-7) {
+    throw new Error(
+      `No real intersection: dist=${dist.toFixed(4)}, r1=${r1}, r2=${r2}`
+    );
+  }
+  const h = Math.sqrt(Math.max(0, hSq));
+
+  const mx = x1 + (a * dx) / dist;
+  const my = y1 + (a * dy) / dist;
+
+  // Perpendicular unit vector (-dy/dist, dx/dist) is 90° CCW from P1->P2
+  return {
+    x: mx + sign * (-dy / dist) * h,
+    y: my + sign * (dx / dist) * h,
+  };
+}
+
+/**
+ * Solve the Right leg (+X side) for a given crank pin position K = (kx, ky).
+ * Frame origin O = (0, 0), Frame pivot P = (+a, -l).
+ * Returns all 7 joint coordinates in mm-space (unscaled).
+ */
+function solveRightLegFromPin(kx, ky) {
+  const { a, b, c, d, e, f, g, h, i, j, k, l } = JANSEN;
+
+  const O = { x: 0, y: 0 };
+  const P = { x: a, y: -l };
+  const K = { x: kx, y: ky };
+
+  // 1. Upper joint U: intersection of circle(P, b) and circle(K, j).
+  // Vector K -> P points roughly +X; CCW (+1) is upward (+Y).
+  const U = circleIntersection(K.x, K.y, j, P.x, P.y, b, +1);
+
+  // 2. Outer joint W of Upper triangle (B): circle(P, d) & circle(U, e).
+  // Vector P -> U points roughly upward; CW (-1) is outward (+X).
+  const W = circleIntersection(P.x, P.y, d, U.x, U.y, e, -1);
+
+  // 3. Lower joint L: intersection of circle(P, c) and circle(K, k).
+  // Vector K -> P points roughly +X; CW (-1) is downward (-Y).
+  const L = circleIntersection(K.x, K.y, k, P.x, P.y, c, -1);
+
+  // 4. Outer-lower joint V: intersection of circle(W, f) and circle(L, g).
+  // Vector L -> W points upward-outward; CW (-1) is outward-downward.
+  const V = circleIntersection(L.x, L.y, g, W.x, W.y, f, -1);
+
+  // 5. Foot tip T of Lower triangle (A): circle(L, i) and circle(V, h).
+  // Vector L -> V points roughly outward (+X); CW (-1) is downward (-Y).
+  const T = circleIntersection(L.x, L.y, i, V.x, V.y, h, -1);
+
+  return { O, P, K, U, W, L, V, T };
+}
+
+/**
+ * Solve Right leg (+X side) at crank angle theta (radians).
+ * Crank pin K(theta) = (m*cos(theta), m*sin(theta)).
+ */
+function solveRightLeg(theta) {
+  const kx = JANSEN.m * Math.cos(theta);
+  const ky = JANSEN.m * Math.sin(theta);
+  return solveRightLegFromPin(kx, ky);
+}
+
+/**
+ * Solve Left leg (-X side) driven by the EXACT SAME crank pin K(theta).
+ * By reflection symmetry across X=0: mirror K_x -> -K_x, solve as right leg,
+ * then mirror all output X coordinates back.
+ */
+function solveLeftLeg(theta) {
+  const kx = JANSEN.m * Math.cos(theta);
+  const ky = JANSEN.m * Math.sin(theta);
+  const mirrored = solveRightLegFromPin(-kx, ky);
+
+  return {
+    O: { x: 0, y: 0 },
+    P: { x: -mirrored.P.x, y: mirrored.P.y },
+    K: { x: kx, y: ky },
+    U: { x: -mirrored.U.x, y: mirrored.U.y },
+    W: { x: -mirrored.W.x, y: mirrored.W.y },
+    L: { x: -mirrored.L.x, y: mirrored.L.y },
+    V: { x: -mirrored.V.x, y: mirrored.V.y },
+    T: { x: -mirrored.T.x, y: mirrored.T.y },
+  };
+}
+
+/**
+ * Solve all 6 leg pairs (12 legs) for master crankshaft angle `theta`.
+ */
+function solveAllLegs(theta) {
+  return LEG_PAIR_PHASES_RAD.map((phase, idx) => {
+    const angle = theta + phase;
+    return {
+      pairIndex: idx,
+      angle,
+      right: solveRightLeg(angle),
+      left: solveLeftLeg(angle),
+    };
+  });
+}
+
+/**
+ * Compute physical ground contact height and zero-slip horizontal displacement.
+ *
+ * When the crankshaft rotates by `dTheta` (rad), whichever foot (or feet)
+ * are lowest (supporting the body in stance phase) stay planted on the ground.
+ * Therefore the body translates horizontally by `-dx_stance_foot`!
+ *
+ * Returns:
+ * - bodyY: height of crankshaft origin O above ground plane y=0 (in mm-space)
+ * - dxBody: horizontal body displacement for this step `dTheta` (in mm-space)
+ * - stanceLegs: array of booleans (length 12) marking feet currently touching ground
+ * - minFootY: raw lowest foot Y relative to O
+ */
+function computeGroundContact(theta, dTheta, footPadRadius = 3.2) {
+  const pairsNow = solveAllLegs(theta);
+  const eps = 1e-4;
+  const pairsNext = solveAllLegs(theta + eps);
+
+  // Collect all 12 feet
+  const feet = [];
+  for (let p = 0; p < pairsNow.length; p++) {
+    feet.push({
+      id: p * 2,
+      side: 'right',
+      pairIndex: p,
+      x: pairsNow[p].right.T.x,
+      y: pairsNow[p].right.T.y,
+      vx: (pairsNext[p].right.T.x - pairsNow[p].right.T.x) / eps,
+    });
+    feet.push({
+      id: p * 2 + 1,
+      side: 'left',
+      pairIndex: p,
+      x: pairsNow[p].left.T.x,
+      y: pairsNow[p].left.T.y,
+      vx: (pairsNext[p].left.T.x - pairsNow[p].left.T.x) / eps,
+    });
+  }
+
+  // Find lowest foot Y (most negative)
+  let minFootY = Infinity;
+  for (const f of feet) {
+    if (f.y < minFootY) minFootY = f.y;
+  }
+
+  // Soft-weighted average of stance feet within 1.5 mm of the lowest foot
+  // for smooth, realistic ground traction without sudden velocity jerks
+  const contactBand = 1.5;
+  let weightSum = 0;
+  let vxWeighted = 0;
+  const stanceFlags = new Array(12).fill(false);
+
+  for (let idx = 0; idx < feet.length; idx++) {
+    const gap = feet[idx].y - minFootY;
+    if (gap <= contactBand) {
+      stanceFlags[idx] = true;
+      const w = Math.exp(-(gap * gap) / 0.35);
+      vxWeighted += feet[idx].vx * w;
+      weightSum += w;
+    }
+  }
+
+  const avgFootVx = weightSum > 0 ? vxWeighted / weightSum : 0;
+  // Body moves opposite to the planted foot's local velocity
+  const dxBody = -avgFootVx * dTheta;
+  // Body height keeps the lowest rubber foot pad flush on y = 0
+  const bodyY = -minFootY + footPadRadius;
+
+  return {
+    pairs: pairsNow,
+    bodyY,
+    dxBody,
+    stanceFlags,
+    minFootY,
+  };
+}
+
+/**
+ * Sample the classic flat-bottom D-shaped foot-tip trajectory over [0, 2*PI].
+ */
+function sampleFootPath(side = 'right', steps = 120) {
+  const pts = [];
+  const solver = side === 'right' ? solveRightLeg : solveLeftLeg;
+  for (let s = 0; s <= steps; s++) {
+    const theta = (s / steps) * Math.PI * 2;
+    const { T } = solver(theta);
+    pts.push({ x: T.x, y: T.y });
+  }
+  return pts;
+}
+
+/**
+ * Distance helper between two 2D points.
+ */
+function dist2D(p1, p2) {
+  return Math.hypot(p1.x - p2.x, p1.y - p2.y);
+}
+
+/**
+ * Mathematical verification over 0°..360° every 1° for both Right and Left legs.
+ * Returns { ok, maxError, worstCheck, samplesChecked }.
+ */
+function verifyKinematics(tolerance = 1e-5) {
+  let maxError = 0;
+  let worstCheck = '';
+  let samplesChecked = 0;
+
+  const expected = [
+    ['O-K (crank m)', 'O', 'K', JANSEN.m],
+    ['P-U (B: b)', 'P', 'U', JANSEN.b],
+    ['P-W (B: d)', 'P', 'W', JANSEN.d],
+    ['U-W (B: e)', 'U', 'W', JANSEN.e],
+    ['P-L (C: c)', 'P', 'L', JANSEN.c],
+    ['W-V (D: f)', 'W', 'V', JANSEN.f],
+    ['L-V (A: g)', 'L', 'V', JANSEN.g],
+    ['V-T (A: h)', 'V', 'T', JANSEN.h],
+    ['L-T (A: i)', 'L', 'T', JANSEN.i],
+    ['K-U (E: j)', 'K', 'U', JANSEN.j],
+    ['K-L (F: k)', 'K', 'L', JANSEN.k],
+  ];
+
+  for (let deg = 0; deg <= 360; deg++) {
+    const theta = (deg * Math.PI) / 180;
+    for (const [side, solver] of [
+      ['right', solveRightLeg],
+      ['left', solveLeftLeg],
+    ]) {
+      const sol = solver(theta);
+      samplesChecked++;
+
+      // Check for NaN / Infinity
+      for (const [key, pt] of Object.entries(sol)) {
+        if (!Number.isFinite(pt.x) || !Number.isFinite(pt.y)) {
+          return {
+            ok: false,
+            maxError: Infinity,
+            worstCheck: `NaN at ${deg}° ${side} joint ${key}`,
+            samplesChecked,
+          };
+        }
+      }
+
+      // Check all 11 rigid link lengths
+      for (const [label, k1, k2, target] of expected) {
+        const err = Math.abs(dist2D(sol[k1], sol[k2]) - target);
+        if (err > maxError) {
+          maxError = err;
+          worstCheck = `${label} @ ${deg}° (${side})`;
+        }
+      }
+    }
+  }
+
+  return {
+    ok: maxError < tolerance,
+    maxError,
+    worstCheck,
+    samplesChecked,
+  };
+}
+
+// ===== src/partsFactory.js =====
+/**
+ * Shared dimensional constants (in mm-space; root assembly scales by SCALE = 0.1)
+ */
+const DIMS = Object.freeze({
+  BAY_PITCH: 22.0,       // Z spacing between adjacent Frame (G) centers
+  CENTER_GAP: 22.0,      // Z spacing between Frame 3 (Half 1) and Frame 4 (Half 2)
+  FRAME_THICK: 2.2,
+  Y_COG: 24.0,           // Cogwheel (large) center Y = R_small(18) + R_largeInner(6)
+  Y_TOP: 52.05,          // Frame apex & wind turbine axis Y = 24 + R_largeOuter(22.95) + R_turbPinion(5.10)
+  FOOT_PAD_EXT: 3.2,     // Rubber foot extension below theoretical tip T
+  // Z offsets inside each leg bay (centered at zBay):
+  // Per 1835_beest.pdf & Damanwoo: from back (-Z) to front (+Z) on crank pin:
+  // Layer 1: Right E, Layer 2: Left F, Layer 3: Right F, Layer 4: Left E
+  Z_LAYER_E_RIGHT: -2.7,
+  Z_LAYER_F_LEFT: -0.9,
+  Z_LAYER_F_RIGHT: 0.9,
+  Z_LAYER_E_LEFT: 2.7,
+  // Leg truss planes (strictly separated parallel planes, zero overlap with crank webs at ±6.2mm):
+  Z_B_RIGHT: -0.8,
+  Z_A_RIGHT: -0.8,
+  Z_C_RIGHT: 2.6,
+  Z_D_RIGHT: -2.7,
+  Z_B_LEFT: 0.8,
+  Z_A_LEFT: 0.8,
+  Z_C_LEFT: -2.6,
+  Z_D_LEFT: 2.7,
+});
+
+/**
+ * Procedural subtle micro-grain normal/roughness canvas texture for injection-molded plastic.
+ */
+function createPlasticGrainTexture() {
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  const img = ctx.createImageData(size, size);
+  let seed = 1337;
+  const rand = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+  for (let i = 0; i < img.data.length; i += 4) {
+    const v = Math.floor(215 + rand() * 35);
+    img.data[i] = v;
+    img.data[i + 1] = v;
+    img.data[i + 2] = v;
+    img.data[i + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(4, 4);
+  return tex;
+}
+
+/**
+ * Create shared PBR material library matching refs/sample.jpg & refs/parts.jpg.
+ */
+function createMaterialLibrary() {
+  const grainTex = createPlasticGrainTexture();
+
+  // Warm creamy butter-beige ABS (Frames, Crankshafts, Lower triangles, Wind turbine base)
+  const absBeige = new THREE.MeshPhysicalMaterial({
+    color: new THREE.Color('#f0e2a8'),
+    roughness: 0.42,
+    metalness: 0.0,
+    clearcoat: 0.12,
+    clearcoatRoughness: 0.55,
+    bumpMap: grainTex,
+    bumpScale: 0.015,
+  });
+
+  // Slightly smoother, brighter POM (Upper triangles, Rods C/D/E/F, Cogwheels, Stoppers)
+  const pomBeige = new THREE.MeshPhysicalMaterial({
+    color: new THREE.Color('#f5e9b5'),
+    roughness: 0.34,
+    metalness: 0.0,
+    clearcoat: 0.18,
+    clearcoatRoughness: 0.45,
+    bumpMap: grainTex,
+    bumpScale: 0.01,
+  });
+
+  // Brushed dark iron shafts (long ×2, short ×1)
+  const ironMetal = new THREE.MeshStandardMaterial({
+    color: new THREE.Color('#6b727d'),
+    roughness: 0.28,
+    metalness: 0.88,
+  });
+
+  // Milky white/light-gray silicone rubber feet (matches sample.jpg / sample2.jpg)
+  const siliconeFoot = new THREE.MeshStandardMaterial({
+    color: new THREE.Color('#f2f3f5'),
+    roughness: 0.68,
+    metalness: 0.0,
+  });
+
+  // Translucent silicone retainer tubes (small & large)
+  const siliconeTube = new THREE.MeshPhysicalMaterial({
+    color: new THREE.Color('#eef2f6'),
+    roughness: 0.35,
+    metalness: 0.0,
+    transparent: true,
+    opacity: 0.72,
+  });
+
+  // Frosted semi-translucent PET wind turbine blades
+  const petBlade = new THREE.MeshPhysicalMaterial({
+    color: new THREE.Color('#fafbfd'),
+    roughness: 0.22,
+    metalness: 0.02,
+    clearcoat: 0.35,
+    clearcoatRoughness: 0.25,
+    transparent: true,
+    opacity: 0.88,
+    side: THREE.DoubleSide,
+  });
+
+  // Stretched rubber band (pale rubber gray-white)
+  const rubberBand = new THREE.MeshStandardMaterial({
+    color: new THREE.Color('#d6d9de'),
+    roughness: 0.75,
+    metalness: 0.0,
+  });
+
+  // Manual rotating shaft (white/cream rod)
+  const manualRod = new THREE.MeshPhysicalMaterial({
+    color: new THREE.Color('#f2efe4'),
+    roughness: 0.36,
+    metalness: 0.0,
+  });
+
+  // Highlight material when user clicks a part
+  const highlight = new THREE.MeshPhysicalMaterial({
+    color: new THREE.Color('#ff8c42'),
+    emissive: new THREE.Color('#ff5a1f'),
+    emissiveIntensity: 0.25,
+    roughness: 0.3,
+    metalness: 0.05,
+  });
+
+  return {
+    absBeige,
+    pomBeige,
+    ironMetal,
+    siliconeFoot,
+    siliconeTube,
+    petBlade,
+    rubberBand,
+    manualRod,
+    highlight,
+  };
+}
+
+/**
+ * Tag every mesh in an Object3D subtree with PDF part metadata for raycast inspection.
+ */
+function tagPart(obj, partCode, partName, materialInfo, assemblyStep) {
+  obj.userData.partCode = partCode;
+  obj.userData.partName = partName;
+  obj.userData.materialInfo = materialInfo;
+  obj.userData.assemblyStep = assemblyStep;
+  obj.traverse((child) => {
+    if (child.isMesh) {
+      child.castShadow = true;
+      child.receiveShadow = true;
+      child.userData.partCode = partCode;
+      child.userData.partName = partName;
+      child.userData.materialInfo = materialInfo;
+      child.userData.assemblyStep = assemblyStep;
+      child.userData.origMaterial = child.material;
+    }
+  });
+  return obj;
+}
+
+/**
+ * Helper: Build a hollow circular boss / ring extruded centered on Z=0.
+ */
+function createBossGeo(outerR, innerR, depth, bevel = 0.22) {
+  const shape = new THREE.Shape();
+  shape.absarc(0, 0, outerR, 0, Math.PI * 2, false);
+  if (innerR > 0.1) {
+    const hole = new THREE.Path();
+    hole.absarc(0, 0, innerR, 0, Math.PI * 2, true);
+    shape.holes.push(hole);
+  }
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: Math.max(0.2, depth - bevel * 2),
+    bevelEnabled: bevel > 0,
+    bevelThickness: bevel,
+    bevelSize: bevel * 0.85,
+    bevelSegments: 2,
+    curveSegments: 20,
+  });
+  geo.translate(0, 0, -(depth - bevel * 2) / 2);
+  return geo;
+}
+
+/**
+ * Helper: Build a straight ribbed beam from (x1,y1) to (x2,y2) centered on Z=0.
+ */
+function createBeamMesh(x1, y1, x2, y2, width, depth, material) {
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const len = Math.hypot(dx, dy);
+  const angle = Math.atan2(dy, dx);
+
+  const shape = new THREE.Shape();
+  const hw = width / 2;
+  shape.moveTo(0, -hw);
+  shape.lineTo(len, -hw);
+  shape.lineTo(len, hw);
+  shape.lineTo(0, hw);
+  shape.closePath();
+
+  const bevel = Math.min(0.2, depth * 0.16);
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: Math.max(0.2, depth - bevel * 2),
+    bevelEnabled: true,
+    bevelThickness: bevel,
+    bevelSize: bevel * 0.8,
+    bevelSegments: 1,
+  });
+  geo.translate(0, 0, -(depth - bevel * 2) / 2);
+
+  const group = new THREE.Group();
+  const main = new THREE.Mesh(geo, material);
+  group.add(main);
+
+  // Add top/bottom stiffening flanges along the beam
+  const ribH = width * 0.24;
+  const ribD = depth + 0.35;
+  const ribLen = Math.max(1, len - 8);
+  const ribGeo = new THREE.BoxGeometry(ribLen, ribH, ribD);
+  const rib1 = new THREE.Mesh(ribGeo, material);
+  rib1.position.set(len / 2, hw - ribH * 0.45, 0);
+  const rib2 = new THREE.Mesh(ribGeo, material);
+  rib2.position.set(len / 2, -hw + ribH * 0.45, 0);
+  group.add(rib1, rib2);
+
+  group.position.set(x1, y1, 0);
+  group.rotation.z = angle;
+  return group;
+}
+
+/**
+ * Helper: Build an involute-style 2D gear Shape and extrude it.
+ */
+function createGearGeometry(teeth, pitchRadius, thickness, boreRadius, numSpokes = 3, solidHub = false) {
+  const module = (2 * pitchRadius) / teeth;
+  const addendum = module * 0.92;
+  const dedendum = module * 1.15;
+  const outerR = pitchRadius + addendum;
+  const rootR = Math.max(boreRadius + 1.2, pitchRadius - dedendum);
+
+  const shape = new THREE.Shape();
+  const step = (Math.PI * 2) / teeth;
+
+  for (let i = 0; i < teeth; i++) {
+    const a0 = i * step;
+    const a1 = a0 + step * 0.16;
+    const a2 = a0 + step * 0.30;
+    const a3 = a0 + step * 0.56;
+    const a4 = a0 + step * 0.70;
+
+    const p0x = Math.cos(a0) * rootR;
+    const p0y = Math.sin(a0) * rootR;
+    if (i === 0) shape.moveTo(p0x, p0y);
+    else shape.lineTo(p0x, p0y);
+
+    shape.lineTo(Math.cos(a1) * rootR, Math.sin(a1) * rootR);
+    shape.lineTo(Math.cos(a2) * outerR, Math.sin(a2) * outerR);
+    shape.lineTo(Math.cos(a3) * outerR, Math.sin(a3) * outerR);
+    shape.lineTo(Math.cos(a4) * rootR, Math.sin(a4) * rootR);
+  }
+  shape.closePath();
+
+  // Center bore
+  if (boreRadius > 0.2) {
+    const bore = new THREE.Path();
+    bore.absarc(0, 0, boreRadius, 0, Math.PI * 2, true);
+    shape.holes.push(bore);
+  }
+
+  // Weight-saving spoke cutouts for larger gears
+  if (!solidHub && rootR > 10 && numSpokes >= 3) {
+    const innerRim = Math.max(boreRadius + 3.2, rootR * 0.36);
+    const outerRim = rootR - 2.6;
+    if (outerRim > innerRim + 2.0) {
+      const spokeStep = (Math.PI * 2) / numSpokes;
+      const spokeHalfAng = 0.22;
+      for (let s = 0; s < numSpokes; s++) {
+        const aStart = s * spokeStep + spokeHalfAng;
+        const aEnd = (s + 1) * spokeStep - spokeHalfAng;
+        const hole = new THREE.Path();
+        const segs = 10;
+        for (let k = 0; k <= segs; k++) {
+          const a = aStart + ((aEnd - aStart) * k) / segs;
+          const x = Math.cos(a) * outerRim;
+          const y = Math.sin(a) * outerRim;
+          if (k === 0) hole.moveTo(x, y);
+          else hole.lineTo(x, y);
+        }
+        for (let k = segs; k >= 0; k--) {
+          const a = aStart + ((aEnd - aStart) * k) / segs;
+          hole.lineTo(Math.cos(a) * innerRim, Math.sin(a) * innerRim);
+        }
+        hole.closePath();
+        shape.holes.push(hole);
+      }
+    }
+  }
+
+  const bevel = Math.min(0.18, thickness * 0.12);
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: Math.max(0.4, thickness - bevel * 2),
+    bevelEnabled: true,
+    bevelThickness: bevel,
+    bevelSize: bevel * 0.7,
+    bevelSegments: 1,
+    curveSegments: 12,
+  });
+  geo.translate(0, 0, -(thickness - bevel * 2) / 2);
+  return geo;
+}
+
+/**
+ * (A) Lower triangle + Rubber foot
+ * Local frame: L = (0, 0), V = (g, 0), T = (tx, ty) where |LT| = i, |VT| = h, ty < 0.
+ * Mirrors automatically if side === 'left'.
+ */
+function createLowerTriangleA(mats, side = 'right') {
+  const { g, h, i } = JANSEN;
+  const sgn = side === 'right' ? 1 : -1;
+
+  // Solve local coordinates of T relative to L=(0,0) and V=(g,0)
+  // Right leg: T on CW (-Y) side; Left leg: T on CCW (+Y) side (no negative scale!)
+  const tx = (i * i + g * g - h * h) / (2 * g);
+  const ty = -sgn * Math.sqrt(Math.max(0, i * i - tx * tx));
+
+  const root = new THREE.Group();
+  const partGroup = new THREE.Group();
+
+  // Three ribbed truss beams forming triangle L-V-T
+  partGroup.add(createBeamMesh(0, 0, g, 0, 3.8, 1.35, mats.absBeige));
+  partGroup.add(createBeamMesh(0, 0, tx, ty, 3.8, 1.35, mats.absBeige));
+  partGroup.add(createBeamMesh(g, 0, tx, ty, 4.0, 1.35, mats.absBeige));
+
+  // Joint boss at L (connects to C and F)
+  const bossL = new THREE.Mesh(createBossGeo(5.6, 2.3, 1.6), mats.absBeige);
+  partGroup.add(bossL);
+
+  // Joint boss at V (connects to D)
+  const bossV = new THREE.Mesh(createBossGeo(5.2, 2.1, 1.6), mats.absBeige);
+  bossV.position.set(g, 0, 0);
+  partGroup.add(bossV);
+
+  // Protrusion pin on V extending cleanly to D's Z-plane
+  const pinV = new THREE.Mesh(
+    new THREE.CylinderGeometry(1.9, 1.9, 2.8, 14),
+    mats.absBeige
+  );
+  pinV.rotation.x = Math.PI / 2;
+  pinV.position.set(g, 0, side === 'right' ? -1.0 : 1.0);
+  partGroup.add(pinV);
+
+  // Molded slit foot housing at tip T
+  const footHolderGeo = new THREE.BoxGeometry(6.8, 7.2, 2.8);
+  const footHolder = new THREE.Mesh(footHolderGeo, mats.absBeige);
+  footHolder.position.set(tx, ty + sgn * 1.8, 0);
+  partGroup.add(footHolder);
+
+  tagPart(
+    partGroup,
+    '(A)',
+    'Lower triangle 下三角形連桿 (×12)',
+    'ABS 米白塑膠',
+    1
+  );
+  root.add(partGroup);
+
+  // Separate Rubber Foot pad at tip T
+  const footGroup = new THREE.Group();
+  const padGeo = new THREE.BoxGeometry(5.6, 4.2, 3.2);
+  const pad = new THREE.Mesh(padGeo, mats.siliconeFoot);
+  pad.position.set(tx, ty - sgn * 1.2, 0);
+  // Rounded sole cylinder at bottom of rubber foot
+  const soleGeo = new THREE.CylinderGeometry(1.6, 1.6, 5.4, 12);
+  soleGeo.rotateZ(Math.PI / 2);
+  const sole = new THREE.Mesh(soleGeo, mats.siliconeFoot);
+  sole.position.set(tx, ty - sgn * (DIMS.FOOT_PAD_EXT - 1.5), 0);
+  footGroup.add(pad, sole);
+
+  tagPart(
+    footGroup,
+    'Rubber foot',
+    '防滑橡膠腳墊 (×12)',
+    '矽膠防滑墊',
+    1
+  );
+  root.add(footGroup);
+
+  return root;
+}
+
+/**
+ * (B) Upper triangle
+ * Local frame: P = (0, 0), U = (b, 0), W = (wx, wy) where |PW| = d, |UW| = e.
+ */
+function createUpperTriangleB(mats, side = 'right') {
+  const { b, d, e } = JANSEN;
+  const sgn = side === 'right' ? 1 : -1;
+
+  // W is on the CW (-Y) side of P->U for right leg, +Y for left leg
+  const wx = (b * b + d * d - e * e) / (2 * b);
+  const wy = -sgn * Math.sqrt(Math.max(0, d * d - wx * wx));
+
+  const group = new THREE.Group();
+
+  // Three ribbed truss beams
+  group.add(createBeamMesh(0, 0, b, 0, 4.0, 1.5, mats.pomBeige));
+  group.add(createBeamMesh(0, 0, wx, wy, 4.0, 1.5, mats.pomBeige));
+  group.add(createBeamMesh(b, 0, wx, wy, 3.8, 1.5, mats.pomBeige));
+
+  // Largest central pivot boss at P (fits onto Frame G's lower pivot axle)
+  const bossP = new THREE.Mesh(createBossGeo(7.6, 4.2, 3.4), mats.pomBeige);
+  group.add(bossP);
+
+  // Inner collar ring on P
+  const collarP = new THREE.Mesh(createBossGeo(5.8, 4.1, 4.2), mats.pomBeige);
+  group.add(collarP);
+
+  // Upper joint boss at U (connects to E)
+  const bossU = new THREE.Mesh(createBossGeo(5.4, 2.2, 2.6), mats.pomBeige);
+  bossU.position.set(b, 0, 0);
+  group.add(bossU);
+
+  // Pin at U reaching toward E's Z-plane
+  const pinU = new THREE.Mesh(
+    new THREE.CylinderGeometry(1.9, 1.9, 3.2, 14),
+    mats.pomBeige
+  );
+  pinU.rotation.x = Math.PI / 2;
+  pinU.position.set(b, 0, side === 'right' ? -1.4 : 1.4);
+  group.add(pinU);
+
+  // Outer joint boss at W (connects to D)
+  const bossW = new THREE.Mesh(createBossGeo(5.2, 2.1, 2.6), mats.pomBeige);
+  bossW.position.set(wx, wy, 0);
+  group.add(bossW);
+
+  const pinW = new THREE.Mesh(
+    new THREE.CylinderGeometry(1.9, 1.9, 3.0, 14),
+    mats.pomBeige
+  );
+  pinW.rotation.x = Math.PI / 2;
+  pinW.position.set(wx, wy, side === 'right' ? -1.4 : 1.4);
+  group.add(pinW);
+
+  return tagPart(
+    group,
+    '(B)',
+    'Upper triangle 上三角形連桿 (×12)',
+    'POM 米白工程塑膠',
+    2
+  );
+}
+
+/**
+ * (C) Connecting rod (large) — length c = 39.3mm, from P=(0,0) to L=(c,0).
+ */
+function createConnectingRodC(mats, side = 'right') {
+  const { c } = JANSEN;
+  const group = new THREE.Group();
+
+  group.add(createBeamMesh(0, 0, c, 0, 4.2, 1.4, mats.pomBeige));
+
+  // Large ring at P (snaps over B's central boss)
+  const bigRing = new THREE.Mesh(createBossGeo(8.6, 5.8, 2.2), mats.pomBeige);
+  group.add(bigRing);
+
+  // Small joint boss at L
+  const smallRing = new THREE.Mesh(createBossGeo(5.6, 2.3, 2.4), mats.pomBeige);
+  smallRing.position.set(c, 0, 0);
+  group.add(smallRing);
+
+  // Connecting pin bridging C (±2.6), F (±0.9), and A (∓0.8) at L
+  const pinL = new THREE.Mesh(
+    new THREE.CylinderGeometry(2.0, 2.0, 4.2, 14),
+    mats.pomBeige
+  );
+  pinL.rotation.x = Math.PI / 2;
+  pinL.position.set(c, 0, side === 'right' ? -1.7 : 1.7);
+  group.add(pinL);
+
+  return tagPart(
+    group,
+    '(C)',
+    'Connecting rod (large) 大連接桿 (×12)',
+    'POM 米白工程塑膠',
+    2
+  );
+}
+
+/**
+ * (D) Connecting rod (small) — length f = 39.4mm, from W=(0,0) to V=(f,0).
+ */
+function createConnectingRodD(mats) {
+  const { f } = JANSEN;
+  const group = new THREE.Group();
+
+  group.add(createBeamMesh(0, 0, f, 0, 3.6, 1.3, mats.pomBeige));
+
+  const boss1 = new THREE.Mesh(createBossGeo(5.0, 2.1, 2.0), mats.pomBeige);
+  const boss2 = new THREE.Mesh(createBossGeo(5.0, 2.1, 2.0), mats.pomBeige);
+  boss2.position.set(f, 0, 0);
+  group.add(boss1, boss2);
+
+  return tagPart(
+    group,
+    '(D)',
+    'Connecting rod (small) 小連接桿 (×12)',
+    'POM 米白工程塑膠',
+    3
+  );
+}
+
+/**
+ * (E) Single-action rod (small) — length j = 50.0mm, from U=(0,0) to Crank pin K=(j,0).
+ * Features the circular joint at U, spring-flex slot, and C-clip snap jaw at K.
+ */
+function createSingleActionRodE(mats) {
+  const { j } = JANSEN;
+  const group = new THREE.Group();
+
+  // Tapered rod body with central flex relief slot
+  const shape = new THREE.Shape();
+  shape.moveTo(4, -2.0);
+  shape.lineTo(j - 5.5, -2.6);
+  shape.lineTo(j - 5.5, 2.6);
+  shape.lineTo(4, 2.0);
+  shape.closePath();
+
+  // Flex slot near snap end (visible in parts.jpg)
+  const slot = new THREE.Path();
+  slot.moveTo(j - 22, -0.55);
+  slot.lineTo(j - 7.5, -0.55);
+  slot.lineTo(j - 7.5, 0.55);
+  slot.lineTo(j - 22, 0.55);
+  slot.closePath();
+  shape.holes.push(slot);
+
+  const bodyGeo = new THREE.ExtrudeGeometry(shape, {
+    depth: 1.15,
+    bevelEnabled: true,
+    bevelThickness: 0.16,
+    bevelSize: 0.14,
+    bevelSegments: 1,
+  });
+  bodyGeo.translate(0, 0, -0.575);
+  group.add(new THREE.Mesh(bodyGeo, mats.pomBeige));
+
+  // Circular joint boss at U=(0,0)
+  group.add(new THREE.Mesh(createBossGeo(4.8, 2.0, 1.8), mats.pomBeige));
+
+  // C-clip snap-hook jaw at K=(j,0) clasping the crank pin (r=2.5mm)
+  const jawShape = new THREE.Shape();
+  const rOut = 4.6;
+  const rIn = 2.45;
+  const gapAng = 0.45; // open C-mouth at +X
+  jawShape.absarc(0, 0, rOut, gapAng, Math.PI * 2 - gapAng, false);
+  jawShape.absarc(0, 0, rIn, Math.PI * 2 - gapAng, gapAng, true);
+  jawShape.closePath();
+  const jawGeo = new THREE.ExtrudeGeometry(jawShape, {
+    depth: 1.25,
+    bevelEnabled: true,
+    bevelThickness: 0.14,
+    bevelSize: 0.12,
+    bevelSegments: 1,
+    curveSegments: 18,
+  });
+  jawGeo.translate(j, 0, -0.625);
+  group.add(new THREE.Mesh(jawGeo, mats.pomBeige));
+
+  return tagPart(
+    group,
+    '(E)',
+    'Single-action rod (small) 小單動卡榫桿 (×12)',
+    'POM 米白工程塑膠',
+    5
+  );
+}
+
+/**
+ * (F) Single-action rod (large) — length k = 61.9mm, from L=(0,0) to Crank pin K=(k,0).
+ * Distinctively CURVED/ARCHED rod (clears the central crankshaft hub, matching parts.jpg!).
+ */
+function createSingleActionRodF(mats, side = 'right') {
+  const { k } = JANSEN;
+  const group = new THREE.Group();
+
+  // Bow downward (away from crankshaft center O) so it sweeps cleanly under the crank hub
+  const archSign = side === 'right' ? 1 : -1;
+  const archHeight = 11.5 * archSign;
+
+  const segs = 22;
+  const halfW = 1.9;
+  const outerPts = [];
+  const innerPts = [];
+
+  for (let s = 0; s <= segs; s++) {
+    const t = s / segs;
+    const x = 4.0 + t * (k - 9.0);
+    // Smooth quadratic arch peaking near middle-crank side
+    const y = archHeight * Math.sin(Math.PI * t);
+    // Tangent for perpendicular normal
+    const dx = k - 9.0;
+    const dy = archHeight * Math.PI * Math.cos(Math.PI * t);
+    const len = Math.hypot(dx, dy);
+    const nx = -dy / len;
+    const ny = dx / len;
+    outerPts.push(new THREE.Vector2(x + nx * halfW, y + ny * halfW));
+    innerPts.push(new THREE.Vector2(x - nx * halfW, y - ny * halfW));
+  }
+
+  const shape = new THREE.Shape();
+  shape.moveTo(outerPts[0].x, outerPts[0].y);
+  for (let s = 1; s <= segs; s++) shape.lineTo(outerPts[s].x, outerPts[s].y);
+  for (let s = segs; s >= 0; s--) shape.lineTo(innerPts[s].x, innerPts[s].y);
+  shape.closePath();
+
+  const archGeo = new THREE.ExtrudeGeometry(shape, {
+    depth: 1.15,
+    bevelEnabled: true,
+    bevelThickness: 0.16,
+    bevelSize: 0.14,
+    bevelSegments: 1,
+  });
+  archGeo.translate(0, 0, -0.575);
+  group.add(new THREE.Mesh(archGeo, mats.pomBeige));
+
+  // Circular joint boss at L=(0,0)
+  group.add(new THREE.Mesh(createBossGeo(5.0, 2.1, 1.8), mats.pomBeige));
+
+  // C-clip snap-hook jaw at K=(k,0)
+  const jawShape = new THREE.Shape();
+  const rOut = 4.6;
+  const rIn = 2.45;
+  const gapAng = 0.45;
+  jawShape.absarc(0, 0, rOut, gapAng, Math.PI * 2 - gapAng, false);
+  jawShape.absarc(0, 0, rIn, Math.PI * 2 - gapAng, gapAng, true);
+  jawShape.closePath();
+  const jawGeo = new THREE.ExtrudeGeometry(jawShape, {
+    depth: 1.25,
+    bevelEnabled: true,
+    bevelThickness: 0.14,
+    bevelSize: 0.12,
+    bevelSegments: 1,
+    curveSegments: 18,
+  });
+  jawGeo.translate(k, 0, -0.625);
+  group.add(new THREE.Mesh(jawGeo, mats.pomBeige));
+
+  return tagPart(
+    group,
+    '(F)',
+    'Single-action rod (large) 大弧形單動卡榫桿 (×12)',
+    'POM 米白工程塑膠',
+    5
+  );
+}
+
+/**
+ * (G) Frame — A-frame structural plate with 3 stacking tubular bosses,
+ * central vertical crankshaft snap-slot, and keyed cogwheel-shaft hole.
+ */
+function createFrameG(mats) {
+  const { a, l } = JANSEN;
+  const { Y_TOP, Y_COG, BAY_PITCH, FRAME_THICK } = DIMS;
+  const group = new THREE.Group();
+
+  // Outer A-frame silhouette (matches parts.jpg & 18_31.jpg)
+  const shape = new THREE.Shape();
+  shape.moveTo(-a - 4.5, -l - 2.0);
+  shape.lineTo(-5.8, Y_TOP + 2.0);
+  shape.quadraticCurveTo(0, Y_TOP + 8.5, 5.8, Y_TOP + 2.0);
+  shape.lineTo(a + 4.5, -l - 2.0);
+  shape.lineTo(a - 3.5, -l - 4.5);
+  // Right arch up to center tongue
+  shape.lineTo(14.5, 16.5);
+  shape.quadraticCurveTo(10.5, 19.5, 8.2, 13.0);
+  // Vertical crankshaft snap slot right wall
+  shape.lineTo(8.2, -5.0);
+  shape.lineTo(4.0, -5.0);
+  shape.lineTo(3.4, -1.5);
+  shape.absarc(0, 0, 3.4, -0.45, Math.PI + 0.45, false);
+  shape.lineTo(-4.0, -5.0);
+  shape.lineTo(-8.2, -5.0);
+  // Left arch down to left pivot
+  shape.lineTo(-8.2, 13.0);
+  shape.quadraticCurveTo(-10.5, 19.5, -14.5, 16.5);
+  shape.lineTo(-a + 3.5, -l - 4.5);
+  shape.closePath();
+
+  // Upper triangular weight-saving cutout
+  const triHole = new THREE.Path();
+  triHole.moveTo(0, Y_TOP - 8.5);
+  triHole.lineTo(-9.5, 31.5);
+  triHole.lineTo(9.5, 31.5);
+  triHole.closePath();
+  shape.holes.push(triHole);
+
+  // Keyed hole at (0, Y_COG) for Cogwheel shaft (90° twist-lock)
+  const cogHole = new THREE.Path();
+  cogHole.absarc(0, Y_COG, 3.0, 0, Math.PI * 2, true);
+  shape.holes.push(cogHole);
+
+  const plateGeo = new THREE.ExtrudeGeometry(shape, {
+    depth: FRAME_THICK,
+    bevelEnabled: true,
+    bevelThickness: 0.28,
+    bevelSize: 0.24,
+    bevelSegments: 2,
+    curveSegments: 16,
+  });
+  plateGeo.translate(0, 0, -FRAME_THICK / 2);
+  group.add(new THREE.Mesh(plateGeo, mats.absBeige));
+
+  // 3 Tubular stacking joints (apex, left pivot, right pivot)
+  const bossPositions = [
+    [0, Y_TOP, 5.2, 2.2],      // Top spine joint
+    [-a, -l, 5.4, 2.2],        // Left leg pivot axle
+    [a, -l, 5.4, 2.2],         // Right leg pivot axle
+  ];
+
+  for (const [bx, by, outerR, innerR] of bossPositions) {
+    // Wide collar on the frame plate
+    const collar = new THREE.Mesh(
+      createBossGeo(outerR + 2.0, innerR, FRAME_THICK + 1.2),
+      mats.absBeige
+    );
+    collar.position.set(bx, by, 0);
+    group.add(collar);
+
+    // Long tubular sleeve extending across BAY_PITCH so adjacent frames stack seamlessly
+    const tube = new THREE.Mesh(
+      createBossGeo(outerR - 0.9, innerR, BAY_PITCH - 0.6, 0.15),
+      mats.absBeige
+    );
+    tube.position.set(bx, by, 0);
+    group.add(tube);
+  }
+
+  return tagPart(
+    group,
+    '(G)',
+    'Frame 主骨架 A 型框架 (×8)',
+    'ABS 米白塑膠',
+    4
+  );
+}
+
+/**
+ * Crankshaft (3 throws at 0°, 120°, 240°) — 2 total in kit.
+ * Built along local Z spanning 3 leg bays, centered at bay 1 (middle bay).
+ */
+function createCrankshaft(mats, halfIndex = 0) {
+  const { m } = JANSEN;
+  const { BAY_PITCH } = DIMS;
+  const group = new THREE.Group();
+
+  // Racetrack / oval crank web shape from O=(0,0) to K=(m,0)
+  const webShape = new THREE.Shape();
+  const rO = 6.2;
+  const rK = 5.2;
+  webShape.absarc(0, 0, rO, Math.PI / 2, (Math.PI * 3) / 2, false);
+  webShape.absarc(m, 0, rK, -Math.PI / 2, Math.PI / 2, false);
+  webShape.closePath();
+
+  const webGeo = new THREE.ExtrudeGeometry(webShape, {
+    depth: 2.2,
+    bevelEnabled: true,
+    bevelThickness: 0.22,
+    bevelSize: 0.2,
+    bevelSegments: 1,
+    curveSegments: 16,
+  });
+  webGeo.translate(0, 0, -1.1);
+
+  const pinGeo = new THREE.CylinderGeometry(2.35, 2.35, 11.4, 16);
+  pinGeo.rotateX(Math.PI / 2);
+
+  const journalGeo = new THREE.CylinderGeometry(3.2, 3.2, 9.8, 16);
+  journalGeo.rotateX(Math.PI / 2);
+
+  // 3 throws at local Z = -BAY_PITCH, 0, +BAY_PITCH with phases 0°, 120°, 240°
+  const throwPhases = [0, (120 * Math.PI) / 180, (240 * Math.PI) / 180];
+  for (let t = 0; t < 3; t++) {
+    const zCenter = (t - 1) * BAY_PITCH;
+    const angle = throwPhases[t];
+
+    const throwGroup = new THREE.Group();
+    throwGroup.position.z = zCenter;
+    throwGroup.rotation.z = angle;
+
+    // Back & front crank webs (spaced at ±6.2mm, clear of the 4 rod layers at ±2.7/±0.9mm)
+    const webBack = new THREE.Mesh(webGeo, mats.absBeige);
+    webBack.position.z = -6.2;
+    const webFront = new THREE.Mesh(webGeo, mats.absBeige);
+    webFront.position.z = 6.2;
+
+    // Crank pin bridging the two webs
+    const pin = new THREE.Mesh(pinGeo, mats.absBeige);
+    pin.position.set(m, 0, 0);
+
+    throwGroup.add(webBack, webFront, pin);
+    group.add(throwGroup);
+  }
+
+  // 4 bearing journals sitting inside the 4 Frame (G) slots
+  for (let f = 0; f < 4; f++) {
+    const zFrame = (f - 1.5) * BAY_PITCH;
+    const journal = new THREE.Mesh(journalGeo, mats.absBeige);
+    journal.position.z = zFrame;
+    group.add(journal);
+  }
+
+  // Slotted female coupling socket at +Z end (receives Cogwheel small or other crankshaft)
+  const socket = new THREE.Mesh(createBossGeo(5.6, 3.2, 8.0), mats.absBeige);
+  socket.position.z = 1.5 * BAY_PITCH + 5.5;
+  group.add(socket);
+
+  // Keyed male coupling protrusion at -Z end
+  const male = new THREE.Mesh(
+    new THREE.CylinderGeometry(3.0, 3.0, 9.0, 14),
+    mats.absBeige
+  );
+  male.rotation.x = Math.PI / 2;
+  male.position.z = -1.5 * BAY_PITCH - 5.5;
+  group.add(male);
+
+  return tagPart(
+    group,
+    'Crankshaft',
+    `Crankshaft 三相位曲軸 (${halfIndex === 0 ? '前段' : '後段'} / ×2)`,
+    'ABS 米白塑膠',
+    4
+  );
+}
+
+/**
+ * Metal Shaft (long ×2 or short ×1)
+ */
+function createMetalShaft(mats, length, isShort = false) {
+  const geo = new THREE.CylinderGeometry(1.5, 1.5, length, 16);
+  geo.rotateX(Math.PI / 2);
+  const mesh = new THREE.Mesh(geo, mats.ironMetal);
+  return tagPart(
+    mesh,
+    isShort ? 'Shaft (short)' : 'Shaft (long)',
+    isShort ? '短金屬貫穿軸 (×1)' : '長金屬貫穿軸 (×2)',
+    '暗銀鐵軸',
+    isShort ? 11 : 8
+  );
+}
+
+/**
+ * Stopper (×6) — slotted cylindrical end-cap
+ */
+function createStopper(mats) {
+  const group = new THREE.Group();
+  const body = new THREE.Mesh(createBossGeo(5.6, 2.0, 7.5), mats.pomBeige);
+  const cap = new THREE.Mesh(createBossGeo(6.4, 2.0, 2.2), mats.pomBeige);
+  cap.position.z = 3.2;
+  group.add(body, cap);
+  return tagPart(
+    group,
+    'Stopper',
+    '軸端固定塞 Stopper (×6)',
+    'POM 米白工程塑膠',
+    9
+  );
+}
+
+/**
+ * Double-loop Rubber Band stretched around the 8 frame tops
+ */
+function createRubberBand(mats, zStart, zEnd) {
+  const { Y_TOP } = DIMS;
+  const group = new THREE.Group();
+  const yBand = Y_TOP - 8.5;
+  const halfX = 9.0;
+
+  // Two parallel rubber loops wrapping from front frame to rear frame with center crossover
+  const makeLoop = (yOff) => {
+    const pts = [
+      new THREE.Vector3(-halfX, yBand + yOff, zStart - 1.5),
+      new THREE.Vector3(-halfX, yBand + yOff, (zStart + zEnd) * 0.5),
+      new THREE.Vector3(-halfX, yBand + yOff, zEnd + 1.5),
+      new THREE.Vector3(0, yBand + yOff, zEnd + 4.5),
+      new THREE.Vector3(halfX, yBand + yOff, zEnd + 1.5),
+      new THREE.Vector3(halfX, yBand + yOff, (zStart + zEnd) * 0.5),
+      new THREE.Vector3(halfX, yBand + yOff, zStart - 1.5),
+      new THREE.Vector3(0, yBand + yOff, zStart - 4.5),
+    ];
+    const curve = new THREE.CatmullRomCurve3(pts, true, 'catmullrom', 0.25);
+    const tubeGeo = new THREE.TubeGeometry(curve, 96, 1.05, 8, true);
+    return new THREE.Mesh(tubeGeo, mats.rubberBand);
+  };
+
+  group.add(makeLoop(-1.1), makeLoop(1.1));
+  return tagPart(
+    group,
+    'Rubber band',
+    '雙圈固定橡皮筋 (×1)',
+    '橡膠張力帶',
+    7
+  );
+}
+
+/**
+ * Cogwheel shaft (×1) — inserts through front 2 frames and twists 90° to lock
+ */
+function createCogwheelShaft(mats) {
+  const group = new THREE.Group();
+  const shaft = new THREE.Mesh(
+    new THREE.CylinderGeometry(2.4, 2.4, 46.0, 16),
+    mats.pomBeige
+  );
+  shaft.rotation.x = Math.PI / 2;
+  group.add(shaft);
+
+  // Stopper flange collar midway
+  const collar = new THREE.Mesh(createBossGeo(4.4, 2.2, 2.4), mats.pomBeige);
+  collar.position.z = 8.0;
+  group.add(collar);
+
+  // Front snap tip
+  const tip = new THREE.Mesh(
+    new THREE.ConeGeometry(3.2, 4.5, 14),
+    mats.pomBeige
+  );
+  tip.rotation.x = Math.PI / 2;
+  tip.position.z = 24.0;
+  group.add(tip);
+
+  return tagPart(
+    group,
+    'Cogwheel shaft',
+    '齒輪軸 (90° 旋轉卡扣定位 / ×1)',
+    'POM 米白工程塑膠',
+    10
+  );
+}
+
+/**
+ * Cogwheel (large) (×1) — Compound gear: 54T outer gear + 12T inner rear pinion!
+ */
+function createCogwheelLarge(mats) {
+  const group = new THREE.Group();
+
+  // Outer 54-tooth gear (module 0.85 -> pitchR = 22.95mm)
+  const outerGeo = createGearGeometry(GEARS.largeOuter, 22.95, 3.2, 3.0, 3, false);
+  const outerMesh = new THREE.Mesh(outerGeo, mats.pomBeige);
+  outerMesh.position.z = 2.6;
+  group.add(outerMesh);
+
+  // Inner 12-tooth rear pinion (module 1.0 -> pitchR = 6.0mm) meshing with Cogwheel (small)
+  const innerGeo = createGearGeometry(GEARS.largeInnerPinion, 6.0, 4.6, 2.7, 0, true);
+  const innerMesh = new THREE.Mesh(innerGeo, mats.pomBeige);
+  innerMesh.position.z = -1.6;
+  group.add(innerMesh);
+
+  // Center hub sleeve
+  const hub = new THREE.Mesh(createBossGeo(5.2, 2.6, 8.2), mats.pomBeige);
+  hub.position.z = 0.5;
+  group.add(hub);
+
+  return tagPart(
+    group,
+    'Cogwheel (large)',
+    '大複合齒輪 (外 54 齒 / 內 12 齒 / ×1)',
+    'POM 米白工程塑膠',
+    10
+  );
+}
+
+/**
+ * Cogwheel (small) (×1) — 36T gear mounted directly onto crankshaft front end.
+ */
+function createCogwheelSmall(mats) {
+  const group = new THREE.Group();
+
+  // 36-tooth gear (module 1.0 -> pitchR = 18.0mm)
+  const gearGeo = createGearGeometry(GEARS.smallOuter, 18.0, 3.6, 3.4, 3, false);
+  const gearMesh = new THREE.Mesh(gearGeo, mats.pomBeige);
+  group.add(gearMesh);
+
+  // Keyed hub collar that snaps onto crankshaft socket
+  const hub = new THREE.Mesh(createBossGeo(6.4, 3.2, 7.0), mats.pomBeige);
+  hub.position.z = -1.5;
+  group.add(hub);
+
+  return tagPart(
+    group,
+    'Cogwheel (small)',
+    '小傳動齒輪 (36 齒 / ×1)',
+    'POM 米白工程塑膠',
+    10
+  );
+}
+
+/**
+ * Wind Turbine Assembly: Wind turbine base (5-arm hub + 12T rear pinion) + 5× PET Blades.
+ */
+function createWindTurbine(mats) {
+  const root = new THREE.Group();
+
+  // --- Wind turbine base (ABS) ---
+  const baseGroup = new THREE.Group();
+
+  // Rear 12-tooth pinion (module 0.85 -> pitchR = 5.10mm) meshing with Cogwheel (large) outer
+  const pinionGeo = createGearGeometry(GEARS.turbinePinion, 5.1, 4.8, 1.8, 0, true);
+  const pinion = new THREE.Mesh(pinionGeo, mats.absBeige);
+  pinion.position.z = -5.5;
+  baseGroup.add(pinion);
+
+  // Central pentagonal-star hub
+  const hub = new THREE.Mesh(createBossGeo(7.5, 1.8, 7.5), mats.absBeige);
+  hub.position.z = -0.5;
+  baseGroup.add(hub);
+
+  // 5 radial T-shaped arms with pitched blade seats and 2 mounting pins each
+  const bladePitchRad = (26 * Math.PI) / 180; // aerodynamic angle to catch axial wind
+  const numBlades = 5;
+
+  for (let b = 0; b < numBlades; b++) {
+    const armAngle = (b / numBlades) * Math.PI * 2;
+    const armHolder = new THREE.Group();
+    armHolder.rotation.z = armAngle;
+
+    // Pitched sub-group around radial Y axis
+    const pitchGroup = new THREE.Group();
+    pitchGroup.rotation.y = bladePitchRad;
+
+    // Radial stem
+    const stem = new THREE.Mesh(
+      new THREE.BoxGeometry(3.6, 46.0, 2.2),
+      mats.absBeige
+    );
+    stem.position.set(0, 27.0, 0);
+    pitchGroup.add(stem);
+
+    // T-bar crosspiece at outer end of arm
+    const tBar = new THREE.Mesh(
+      new THREE.BoxGeometry(24.0, 3.6, 2.2),
+      mats.absBeige
+    );
+    tBar.position.set(0, 49.0, 0);
+    pitchGroup.add(tBar);
+
+    // Two mounting protrusions (pins) that poke through the PET blade holes
+    const pinGeo = new THREE.CylinderGeometry(1.5, 1.5, 4.6, 12);
+    pinGeo.rotateX(Math.PI / 2);
+    const pin1 = new THREE.Mesh(pinGeo, mats.absBeige);
+    pin1.position.set(0, 24.0, 1.6);
+    const pin2 = new THREE.Mesh(pinGeo, mats.absBeige);
+    pin2.position.set(0, 49.0, 1.6);
+    pitchGroup.add(pin1, pin2);
+
+    armHolder.add(pitchGroup);
+    baseGroup.add(armHolder);
+  }
+
+  tagPart(
+    baseGroup,
+    'Wind turbine base',
+    '五葉風車座 (含 12 齒驅動小齒輪 / ×1)',
+    'ABS 米白塑膠',
+    11
+  );
+  root.add(baseGroup);
+
+  // --- 5× Frosted PET Blades ---
+  const bladesGroup = new THREE.Group();
+  const bladeShape = new THREE.Shape();
+  // Trapezoidal fan blade with rounded outer corners (matches sample.jpg & parts.jpg)
+  bladeShape.moveTo(-10.5, 13.5);
+  bladeShape.lineTo(10.5, 13.5);
+  bladeShape.lineTo(19.5, 67.0);
+  bladeShape.quadraticCurveTo(19.8, 72.5, 13.5, 73.5);
+  bladeShape.quadraticCurveTo(0, 75.0, -13.5, 73.5);
+  bladeShape.quadraticCurveTo(-19.8, 72.5, -19.5, 67.0);
+  bladeShape.closePath();
+
+  // Two mounting holes aligned with arm pins
+  const h1 = new THREE.Path();
+  h1.absarc(0, 24.0, 1.6, 0, Math.PI * 2, true);
+  const h2 = new THREE.Path();
+  h2.absarc(0, 49.0, 1.6, 0, Math.PI * 2, true);
+  bladeShape.holes.push(h1, h2);
+
+  const bladeGeo = new THREE.ExtrudeGeometry(bladeShape, {
+    depth: 0.45,
+    bevelEnabled: false,
+    curveSegments: 14,
+  });
+
+  for (let b = 0; b < numBlades; b++) {
+    const armAngle = (b / numBlades) * Math.PI * 2;
+    const holder = new THREE.Group();
+    holder.rotation.z = armAngle;
+
+    const pitchGroup = new THREE.Group();
+    pitchGroup.rotation.y = bladePitchRad;
+
+    const bladeMesh = new THREE.Mesh(bladeGeo, mats.petBlade);
+    bladeMesh.position.z = 1.25;
+    pitchGroup.add(bladeMesh);
+
+    holder.add(pitchGroup);
+    bladesGroup.add(holder);
+  }
+
+  tagPart(
+    bladesGroup,
+    'Blade',
+    '半透明 PET 風車扇葉 (×5)',
+    '霧面透明 PET 膠片',
+    11
+  );
+  root.add(bladesGroup);
+
+  return root;
+}
+
+/**
+ * Tube (small) — silicone retainer sleeve on the front tip of Shaft (short)
+ */
+function createTubeSmall(mats) {
+  const mesh = new THREE.Mesh(createBossGeo(2.8, 1.4, 8.0, 0.1), mats.siliconeTube);
+  return tagPart(
+    mesh,
+    'Tube (small)',
+    '小矽膠固定套管 (×1)',
+    '半透明矽膠管',
+    11
+  );
+}
+
+/**
+ * Manual Hand-Crank Kit: Flange + Tube (large) + Rotating shaft
+ * Mounted on the rear (-Z) end of crankshaft when switching to Manual mode.
+ */
+function createManualDriveKit(mats) {
+  const root = new THREE.Group();
+
+  // Flange (POM)
+  const flangeGroup = new THREE.Group();
+  const flangeSocket = new THREE.Mesh(createBossGeo(5.6, 3.0, 9.0), mats.pomBeige);
+  const flangeStem = new THREE.Mesh(
+    new THREE.CylinderGeometry(2.6, 2.6, 10.0, 14),
+    mats.pomBeige
+  );
+  flangeStem.rotation.x = Math.PI / 2;
+  flangeStem.position.z = -8.0;
+  flangeGroup.add(flangeSocket, flangeStem);
+  tagPart(flangeGroup, 'Flange', '手搖傳動法蘭接頭 (×1)', 'POM 米白工程塑膠', 12);
+  root.add(flangeGroup);
+
+  // Tube (large) — translucent flexible silicone coupler
+  const tube = new THREE.Mesh(createBossGeo(3.6, 2.2, 16.0, 0.12), mats.siliconeTube);
+  tube.position.z = -17.0;
+  tagPart(tube, 'Tube (large)', '大矽膠軟管聯軸器 (×1)', '半透明矽膠管', 12);
+  root.add(tube);
+
+  // Rotating shaft — long manual turning rod with visual rotation indicator stripe
+  const shaftGroup = new THREE.Group();
+  const rod = new THREE.Mesh(
+    new THREE.CylinderGeometry(2.3, 2.3, 75.0, 16),
+    mats.manualRod
+  );
+  rod.rotation.x = Math.PI / 2;
+  rod.position.z = -56.0;
+  // Knurled grip handle at outer end so user clearly sees rotation
+  const grip = new THREE.Mesh(createBossGeo(4.5, 2.0, 14.0), mats.pomBeige);
+  grip.position.z = -86.0;
+  const indicator = new THREE.Mesh(
+    new THREE.BoxGeometry(10.5, 1.8, 3.2),
+    mats.absBeige
+  );
+  indicator.position.z = -92.0;
+  shaftGroup.add(rod, grip, indicator);
+  tagPart(
+    shaftGroup,
+    'Rotating shaft',
+    '尾端手搖旋轉軸 (×1)',
+    'ABS/POM 手動驅動套件',
+    12
+  );
+  root.add(shaftGroup);
+
+  return root;
+}
+
+// ===== src/assembly.js =====
+/**
+ * Official 1835_beest.pdf assembly steps for the interactive Assembly Slider.
+ */
+const ASSEMBLY_STEPS = Object.freeze([
+  { step: 1, title: 'Step 1 · 下三角形 (A) 與防滑橡膠腳墊', desc: '將 12 個防滑橡膠腳墊裝入下三角形 (A) 末端開槽。' },
+  { step: 2, title: 'Step 2 · 上三角形 (B) 與大連接桿 (C)', desc: '將大連接桿 (C) 扣入上三角形 (B) 中央主樞軸並旋轉 90°。' },
+  { step: 3, title: 'Step 3 · 小連接桿 (D) 串接完整 12 隻腳', desc: '用小連接桿 (D) 連結 (B) 與 (A)，完成 12 組仿生腿連桿。' },
+  { step: 4, title: 'Step 4 · 骨架 (G) 與兩段式曲軸卡合', desc: '將兩段三相位曲軸壓入 8 片 A 型骨架 (G) 中央卡槽。' },
+  { step: 5, title: 'Step 5 · 單動桿 (E)/(F) 四層 Z 軸分層安裝', desc: '依「右上 E → 左下 F → 右下 F → 左上 E」順序卡入曲柄銷。' },
+  { step: 6, title: 'Step 6 · 前後兩半機身 180° 相位合體', desc: '將前後 3 對腳（共 6 對 12 隻腳）以 180° 錯相串接，構成 60° 均勻六相位。' },
+  { step: 7, title: 'Step 7 · 雙圈橡皮筋張力固定', desc: '將橡皮筋對折為雙圈，套住前後 8 片骨架頂端拉緊機身。' },
+  { step: 8, title: 'Step 8 · 貫穿兩根長金屬軸', desc: '將兩根長鐵軸穿過 8 片骨架左右下樞軸孔，增強結構剛性。' },
+  { step: 9, title: 'Step 9 · 安裝 6 顆軸端固定塞 Stoppers', desc: '於前後兩端共 6 處骨架軸端套上固定塞，鎖定長軸與骨架。' },
+  { step: 10, title: 'Step 10 · 齒輪軸 90° 卡扣與大小齒輪咬合', desc: '齒輪軸穿過前兩片骨架轉 90° 鎖定，依序裝入 36T 小齒輪與 54T/12T 大複合齒輪。' },
+  { step: 11, title: 'Step 11 · 五葉 PET 風車與短軸組裝完成', desc: '將 5 片半透明 PET 扇葉固定於風車座，以短鐵軸與小矽膠管裝於頂端！' },
+]);
+
+/**
+ * Full procedural Mini Strandbeest assembly with real-time kinematics,
+ * exploded view, PDF assembly step progression, X-Ray, and D-path debug visuals.
+ */
+class StrandbeestAssembly {
+  constructor() {
+    this.mats = createMaterialLibrary();
+    this.root = new THREE.Group();
+    this.root.name = 'MiniStrandbeest';
+
+    // Inner mm-space container scaled by SCALE = 0.1
+    this.body = new THREE.Group();
+    this.body.scale.setScalar(SCALE);
+    this.root.add(this.body);
+
+    // State
+    this.theta = 0;
+    this.worldX = 0; // in world units
+    this.powerMode = 'wind'; // 'wind' | 'manual'
+    this.assemblyStep = 11;
+    this.explodeAmount = 0; // 0..1
+    this.xRayMode = false;
+    this.showFootPath = false;
+    this.showWireframe = false;
+
+    // Frame Z positions: 8 frames, 6 leg bays + 1 center coupling gap
+    this.frameZs = [];
+    for (let i = 0; i < 8; i++) {
+      this.frameZs.push((i - 3.5) * DIMS.BAY_PITCH);
+    }
+    this.bayZs = [
+      (this.frameZs[0] + this.frameZs[1]) * 0.5, // Bay 0: -66
+      (this.frameZs[1] + this.frameZs[2]) * 0.5, // Bay 1: -44
+      (this.frameZs[2] + this.frameZs[3]) * 0.5, // Bay 2: -22
+      (this.frameZs[4] + this.frameZs[5]) * 0.5, // Bay 3: +22
+      (this.frameZs[5] + this.frameZs[6]) * 0.5, // Bay 4: +44
+      (this.frameZs[6] + this.frameZs[7]) * 0.5, // Bay 5: +66
+    ];
+
+    this.frames = [];
+    this.crankshafts = [];
+    this.legPairs = [];
+    this.stoppers = [];
+    this.longShafts = [];
+    this.explodableItems = []; // { obj, basePos, explodeOffset, step }
+
+    this._buildAllParts();
+    this._buildDebugOverlays();
+    this.update(0, 0);
+  }
+
+  _registerExplodable(obj, basePos, explodeOffset, step, extraMeta = {}) {
+    obj.position.copy(basePos);
+    const entry = {
+      obj,
+      basePos: basePos.clone(),
+      explodeOffset: explodeOffset.clone(),
+      step,
+      ...extraMeta,
+    };
+    this.explodableItems.push(entry);
+    return entry;
+  }
+
+  _buildAllParts() {
+    const { a, l } = JANSEN;
+    const { Y_TOP, Y_COG } = DIMS;
+
+    // 1. 8× Frame (G)
+    for (let i = 0; i < 8; i++) {
+      const frame = createFrameG(this.mats);
+      const z = this.frameZs[i];
+      const halfStep = i < 4 ? 4 : 6;
+      const zExplode = (i - 3.5) * 14.0;
+      this.body.add(frame);
+      this.frames.push(frame);
+      this._registerExplodable(
+        frame,
+        new THREE.Vector3(0, 0, z),
+        new THREE.Vector3(0, 0, zExplode),
+        halfStep
+      );
+    }
+
+    // 2. 2× Crankshaft (Half 1 centered at Bay 1 = -44, Half 2 centered at Bay 4 = +44)
+    const crank1 = createCrankshaft(this.mats, 1);
+    this.body.add(crank1);
+    this.crankshafts.push(crank1);
+    this._registerExplodable(
+      crank1,
+      new THREE.Vector3(0, 0, this.bayZs[1]),
+      new THREE.Vector3(0, -18, -32),
+      4
+    );
+
+    const crank2 = createCrankshaft(this.mats, 0);
+    this.body.add(crank2);
+    this.crankshafts.push(crank2);
+    this._registerExplodable(
+      crank2,
+      new THREE.Vector3(0, 0, this.bayZs[4]),
+      new THREE.Vector3(0, -18, 32),
+      6
+    );
+
+    // 3. 6 Leg Pairs (12 legs total)
+    for (let p = 0; p < 6; p++) {
+      const zBay = this.bayZs[p];
+      const halfStepOffset = p < 3 ? 0 : 1; // Half 2 appears in Step 6
+      const pairContainer = new THREE.Group();
+      this.body.add(pairContainer);
+
+      const buildSide = (side) => {
+        const isRight = side === 'right';
+        const xExp = isRight ? 28 : -28;
+        const zExpBase = (p - 2.5) * 14.0;
+
+        const partA = createLowerTriangleA(this.mats, side);
+        const partB = createUpperTriangleB(this.mats, side);
+        const partC = createConnectingRodC(this.mats, side);
+        const partD = createConnectingRodD(this.mats);
+        const partE = createSingleActionRodE(this.mats);
+        const partF = createSingleActionRodF(this.mats, side);
+
+        pairContainer.add(partA, partB, partC, partD, partE, partF);
+
+        return {
+          side,
+          partA,
+          partB,
+          partC,
+          partD,
+          partE,
+          partF,
+          zB: isRight ? DIMS.Z_B_RIGHT : DIMS.Z_B_LEFT,
+          zA: isRight ? DIMS.Z_A_RIGHT : DIMS.Z_A_LEFT,
+          zC: isRight ? DIMS.Z_C_RIGHT : DIMS.Z_C_LEFT,
+          zD: isRight ? DIMS.Z_D_RIGHT : DIMS.Z_D_LEFT,
+          zE: isRight ? DIMS.Z_LAYER_E_RIGHT : DIMS.Z_LAYER_E_LEFT,
+          zF: isRight ? DIMS.Z_LAYER_F_RIGHT : DIMS.Z_LAYER_F_LEFT,
+          xExp,
+          zExpBase,
+          stepA: p < 3 ? 1 : 6,
+          stepBC: p < 3 ? 2 : 6,
+          stepD: p < 3 ? 3 : 6,
+          stepEF: p < 3 ? 5 : 6,
+        };
+      };
+
+      this.legPairs.push({
+        pairIndex: p,
+        zBay,
+        halfStepOffset,
+        right: buildSide('right'),
+        left: buildSide('left'),
+      });
+    }
+
+    // 4. Double-loop Rubber Band (Step 7)
+    this.rubberBand = createRubberBand(this.mats, this.frameZs[0], this.frameZs[7]);
+    this.body.add(this.rubberBand);
+    this._registerExplodable(
+      this.rubberBand,
+      new THREE.Vector3(0, 0, 0),
+      new THREE.Vector3(0, 32, 0),
+      7
+    );
+
+    // 5. 2× Long Metal Shafts (Step 8)
+    const shaftLen = this.frameZs[7] - this.frameZs[0] + 34.0;
+    for (const sideSign of [-1, 1]) {
+      const shaft = createMetalShaft(this.mats, shaftLen, false);
+      this.body.add(shaft);
+      this.longShafts.push(shaft);
+      this._registerExplodable(
+        shaft,
+        new THREE.Vector3(sideSign * a, -l, 0),
+        new THREE.Vector3(sideSign * 14, -8, -55),
+        8
+      );
+    }
+
+    // 6. 6× Stoppers (Step 9) — 3 on front (+Z), 3 on rear (-Z)
+    const stopperCoords = [
+      [0, Y_TOP],
+      [-a, -l],
+      [a, -l],
+    ];
+    for (const endSign of [-1, 1]) {
+      for (const [sx, sy] of stopperCoords) {
+        const stopper = createStopper(this.mats);
+        if (endSign < 0) stopper.rotation.y = Math.PI;
+        this.body.add(stopper);
+        this.stoppers.push(stopper);
+        this._registerExplodable(
+          stopper,
+          new THREE.Vector3(sx, sy, endSign * (this.frameZs[7] + 12.5)),
+          new THREE.Vector3(sx * 0.25, sy * 0.2, endSign * 65),
+          9
+        );
+      }
+    }
+
+    // 7. Gear Train (Step 10): Cogwheel shaft, Cogwheel (small), Cogwheel (large)
+    this.cogwheelShaft = createCogwheelShaft(this.mats);
+    this.body.add(this.cogwheelShaft);
+    this._registerExplodable(
+      this.cogwheelShaft,
+      new THREE.Vector3(0, Y_COG, this.frameZs[7] - 2.0),
+      new THREE.Vector3(0, 8, 72),
+      10
+    );
+
+    this.cogwheelSmall = createCogwheelSmall(this.mats);
+    this.body.add(this.cogwheelSmall);
+    this._registerExplodable(
+      this.cogwheelSmall,
+      new THREE.Vector3(0, 0, this.frameZs[7] + 13.0),
+      new THREE.Vector3(0, -10, 88),
+      10
+    );
+
+    this.cogwheelLarge = createCogwheelLarge(this.mats);
+    this.body.add(this.cogwheelLarge);
+    this._registerExplodable(
+      this.cogwheelLarge,
+      new THREE.Vector3(0, Y_COG, this.frameZs[7] + 14.6),
+      new THREE.Vector3(0, 12, 102),
+      10
+    );
+
+    // 8. Wind Turbine Assembly (Step 11): Wind turbine + Short shaft + Small tube
+    this.windTurbine = createWindTurbine(this.mats);
+    this.body.add(this.windTurbine);
+    this._registerExplodable(
+      this.windTurbine,
+      new THREE.Vector3(0, Y_TOP, this.frameZs[7] + 22.7),
+      new THREE.Vector3(0, 22, 132),
+      11,
+      { isWindOnly: true }
+    );
+
+    this.shortShaft = createMetalShaft(this.mats, 48.0, true);
+    this.body.add(this.shortShaft);
+    this._registerExplodable(
+      this.shortShaft,
+      new THREE.Vector3(0, Y_TOP, this.frameZs[7] + 18.0),
+      new THREE.Vector3(0, 22, 152),
+      11,
+      { isWindOnly: true }
+    );
+
+    this.tubeSmall = createTubeSmall(this.mats);
+    this.body.add(this.tubeSmall);
+    this._registerExplodable(
+      this.tubeSmall,
+      new THREE.Vector3(0, Y_TOP, this.frameZs[7] + 35.0),
+      new THREE.Vector3(0, 22, 168),
+      11,
+      { isWindOnly: true }
+    );
+
+    // 9. Manual Hand-Crank Kit (visible only in 'manual' power mode)
+    this.manualDrive = createManualDriveKit(this.mats);
+    this.body.add(this.manualDrive);
+    this._registerExplodable(
+      this.manualDrive,
+      new THREE.Vector3(0, 0, this.frameZs[0] - 9.5),
+      new THREE.Vector3(0, -6, -75),
+      11,
+      { isManualOnly: true }
+    );
+  }
+
+  /**
+   * Build X-Ray Debug Overlays:
+   * - Flat-bottom D-shaped foot-tip trajectories (Right & Left front legs)
+   * - Live joint wireframe skeleton + joint dots + ground contact halos
+   */
+  _buildDebugOverlays() {
+    // 1. D-shaped foot-tip trajectories
+    this.footPathGroup = new THREE.Group();
+    this.footPathGroup.visible = false;
+    this.body.add(this.footPathGroup);
+
+    const makeCurve = (side, colorHex, zPos) => {
+      const pts = sampleFootPath(side, 128).map(
+        (p) => new THREE.Vector3(p.x, p.y - DIMS.FOOT_PAD_EXT, zPos)
+      );
+      const geo = new THREE.BufferGeometry().setFromPoints(pts);
+      const mat = new THREE.LineBasicMaterial({
+        color: colorHex,
+        transparent: true,
+        opacity: 0.92,
+      });
+      return new THREE.LineLoop(geo, mat);
+    };
+
+    // Show D-paths for frontmost pair (Bay 5) and rear pair (Bay 0)
+    this.footPathGroup.add(makeCurve('right', 0x0ea5e9, this.bayZs[5]));
+    this.footPathGroup.add(makeCurve('left', 0xf97316, this.bayZs[5]));
+    this.footPathGroup.add(makeCurve('right', 0x0ea5e9, this.bayZs[0]));
+    this.footPathGroup.add(makeCurve('left', 0xf97316, this.bayZs[0]));
+
+    // 2. Wireframe linkage skeleton (lines + glowing joint spheres)
+    this.wireframeGroup = new THREE.Group();
+    this.wireframeGroup.visible = false;
+    this.body.add(this.wireframeGroup);
+
+    // 12 legs × 11 segments = 132 segments = 264 vertices
+    const linePositions = new Float32Array(12 * 11 * 2 * 3);
+    const lineGeo = new THREE.BufferGeometry();
+    lineGeo.setAttribute('position', new THREE.BufferAttribute(linePositions, 3));
+    this.wireLine = new THREE.LineSegments(
+      lineGeo,
+      new THREE.LineBasicMaterial({ color: 0x06b6d4 })
+    );
+    this.wireframeGroup.add(this.wireLine);
+
+    // Joint marker spheres (12 legs × 7 joints = 84 instances)
+    const dotGeo = new THREE.SphereGeometry(2.0, 10, 10);
+    const dotMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
+    this.jointInstanced = new THREE.InstancedMesh(dotGeo, dotMat, 12 * 7);
+    this.wireframeGroup.add(this.jointInstanced);
+
+    // Stance-phase ground contact rings (12 feet)
+    const ringGeo = new THREE.RingGeometry(4.2, 6.2, 20);
+    ringGeo.rotateX(-Math.PI / 2);
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: 0x10b981,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.85,
+    });
+    this.stanceRings = [];
+    for (let i = 0; i < 12; i++) {
+      const ring = new THREE.Mesh(ringGeo, ringMat);
+      ring.visible = false;
+      this.footPathGroup.add(ring);
+      this.stanceRings.push(ring);
+    }
+  }
+
+  /**
+   * Toggle X-Ray translucent plastic mode.
+   */
+  setXRay(enabled) {
+    this.xRayMode = enabled;
+    const targets = [this.mats.absBeige, this.mats.pomBeige];
+    for (const mat of targets) {
+      mat.transparent = enabled;
+      mat.opacity = enabled ? 0.32 : 1.0;
+      mat.depthWrite = !enabled;
+      mat.needsUpdate = true;
+    }
+  }
+
+  setPowerMode(mode) {
+    this.powerMode = mode;
+    this._applyAssemblyAndExplode();
+  }
+
+  setAssemblyStep(step) {
+    this.assemblyStep = Math.max(1, Math.min(11, Math.round(step)));
+    this._applyAssemblyAndExplode();
+  }
+
+  setExplode(amount) {
+    this.explodeAmount = Math.max(0, Math.min(1, amount));
+    this._applyAssemblyAndExplode();
+  }
+
+  _applyAssemblyAndExplode() {
+    const exp = this.explodeAmount;
+    const step = this.assemblyStep;
+
+    for (const item of this.explodableItems) {
+      let visible = step >= item.step;
+      if (item.isWindOnly && this.powerMode !== 'wind') visible = false;
+      if (item.isManualOnly && this.powerMode !== 'manual') visible = false;
+      item.obj.visible = visible;
+      item.obj.position
+        .copy(item.basePos)
+        .addScaledVector(item.explodeOffset, exp);
+    }
+  }
+
+  /**
+   * Advance kinematics by `dTheta` (rad), update all 12 legs, gears, wind turbine,
+   * body ground contact height, and zero-slip world X translation.
+   */
+  update(dTheta = 0, moveBody = true) {
+    this.theta += dTheta;
+    const theta = this.theta;
+
+    // 1. Solve all 12 legs & ground contact
+    const contact = computeGroundContact(theta, dTheta, DIMS.FOOT_PAD_EXT);
+    if (moveBody && this.assemblyStep >= 6 && this.explodeAmount < 0.05) {
+      this.worldX += contact.dxBody * SCALE;
+    }
+
+    // Place body so lowest foot sits flush on ground y = 0
+    this.body.position.y = contact.bodyY * SCALE;
+    this.body.position.x = this.worldX;
+
+    // 2. Rotate Crankshafts & Manual Drive
+    this.crankshafts[0].rotation.z = theta;
+    this.crankshafts[1].rotation.z = theta + Math.PI;
+    this.manualDrive.rotation.z = theta;
+
+    // 3. Rotate 2-stage gear train & wind turbine with exact teeth ratios
+    // Cogwheel (small) 36T is keyed to crankshaft
+    this.cogwheelSmall.rotation.z = theta;
+    // Cogwheel (large) inner 12T meshes with small 36T -> -3x speed, opposite direction
+    const largeAngle = -theta * GEARS.stage2Ratio + Math.PI / GEARS.largeInnerPinion;
+    this.cogwheelLarge.rotation.z = largeAngle;
+    // Wind turbine 12T pinion meshes with large 54T outer -> +4.5x speed vs large = +13.5x vs crank
+    const turbineAngle =
+      theta * GEARS.totalRatio + Math.PI / GEARS.turbinePinion;
+    this.windTurbine.rotation.z = turbineAngle;
+
+    // 4. Position & orient all 12 legs (6 pairs) with exact Z-layering + explode offset
+    const exp = this.explodeAmount;
+    const step = this.assemblyStep;
+    const wirePos = this.wireLine.geometry.attributes.position.array;
+    let wIdx = 0;
+    const dummy = new THREE.Object3D();
+    let jIdx = 0;
+
+    const pushSeg = (p1, p2, z) => {
+      wirePos[wIdx++] = p1.x;
+      wirePos[wIdx++] = p1.y;
+      wirePos[wIdx++] = z;
+      wirePos[wIdx++] = p2.x;
+      wirePos[wIdx++] = p2.y;
+      wirePos[wIdx++] = z;
+    };
+
+    for (let p = 0; p < 6; p++) {
+      const pairObj = this.legPairs[p];
+      const pairSol = contact.pairs[p];
+      const zBay = pairObj.zBay;
+
+      for (const sideKey of ['right', 'left']) {
+        const leg = pairObj[sideKey];
+        const s = pairSol[sideKey];
+        const xOff = leg.xExp * exp;
+        const zOff = leg.zExpBase * exp;
+
+        // Visibility by PDF Assembly Step
+        leg.partA.visible = step >= leg.stepA;
+        leg.partB.visible = step >= leg.stepBC;
+        leg.partC.visible = step >= leg.stepBC;
+        leg.partD.visible = step >= leg.stepD;
+        leg.partE.visible = step >= leg.stepEF;
+        leg.partF.visible = step >= leg.stepEF;
+
+        // Exact rigid-body pose for each part (zero stretching!)
+        // (B) Upper triangle: P -> U
+        leg.partB.position.set(s.P.x + xOff, s.P.y, zBay + leg.zB + zOff);
+        leg.partB.rotation.z = Math.atan2(s.U.y - s.P.y, s.U.x - s.P.x);
+
+        // (A) Lower triangle + Rubber foot: L -> V
+        leg.partA.position.set(s.L.x + xOff * 1.15, s.L.y - 8 * exp, zBay + leg.zA + zOff);
+        leg.partA.rotation.z = Math.atan2(s.V.y - s.L.y, s.V.x - s.L.x);
+
+        // (C) Connecting rod (large): P -> L
+        leg.partC.position.set(s.P.x + xOff * 0.9, s.P.y, zBay + leg.zC + zOff + 4 * exp);
+        leg.partC.rotation.z = Math.atan2(s.L.y - s.P.y, s.L.x - s.P.x);
+
+        // (D) Connecting rod (small): W -> V
+        leg.partD.position.set(s.W.x + xOff * 1.25, s.W.y, zBay + leg.zD + zOff - 4 * exp);
+        leg.partD.rotation.z = Math.atan2(s.V.y - s.W.y, s.V.x - s.W.x);
+
+        // (E) Single-action rod (small): U -> K
+        leg.partE.position.set(s.U.x + xOff * 0.45, s.U.y + 6 * exp, zBay + leg.zE + zOff + (sideKey === 'left' ? 6 : -6) * exp);
+        leg.partE.rotation.z = Math.atan2(s.K.y - s.U.y, s.K.x - s.U.x);
+
+        // (F) Single-action rod (large, curved): L -> K
+        leg.partF.position.set(s.L.x + xOff * 0.45, s.L.y - 4 * exp, zBay + leg.zF + zOff + (sideKey === 'right' ? 2 : -2) * exp);
+        leg.partF.rotation.z = Math.atan2(s.K.y - s.L.y, s.K.x - s.L.x);
+
+        // Update wireframe overlay buffers
+        if (this.showWireframe) {
+          const zW = zBay + zOff;
+          pushSeg(s.O, s.K, zW);
+          pushSeg(s.K, s.U, zW);
+          pushSeg(s.K, s.L, zW);
+          pushSeg(s.P, s.U, zW);
+          pushSeg(s.P, s.W, zW);
+          pushSeg(s.U, s.W, zW);
+          pushSeg(s.P, s.L, zW);
+          pushSeg(s.W, s.V, zW);
+          pushSeg(s.L, s.V, zW);
+          pushSeg(s.V, s.T, zW);
+          pushSeg(s.L, s.T, zW);
+
+          for (const pt of [s.P, s.K, s.U, s.W, s.L, s.V, s.T]) {
+            dummy.position.set(pt.x, pt.y, zW);
+            dummy.updateMatrix();
+            this.jointInstanced.setMatrixAt(jIdx++, dummy.matrix);
+          }
+        }
+
+        // Update stance-phase ground contact ring
+        const footId = p * 2 + (sideKey === 'right' ? 0 : 1);
+        const ring = this.stanceRings[footId];
+        if (this.showFootPath && contact.stanceFlags[footId]) {
+          ring.visible = true;
+          ring.position.set(s.T.x, -contact.bodyY + 0.5, zBay);
+        } else {
+          ring.visible = false;
+        }
+      }
+    }
+
+    if (this.showWireframe) {
+      this.wireLine.geometry.attributes.position.needsUpdate = true;
+      this.jointInstanced.instanceMatrix.needsUpdate = true;
+    }
+
+    this._applyAssemblyAndExplode();
+    return contact;
+  }
+}
+
+// ===== src/scene.js =====
+/**
+ * Procedural sandy-wood / architectural concrete workbench texture (zero external images).
+ */
+function createGroundTexture() {
+  const w = 512;
+  const h = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+
+  // Warm sand-stone / light timber base (echoes refs/sample.jpg & sample2.jpg)
+  ctx.fillStyle = '#d7c4a9';
+  ctx.fillRect(0, 0, w, h);
+
+  // Fine natural grain streaks
+  let seed = 4242;
+  const rand = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+  for (let i = 0; i < 4200; i++) {
+    const x = rand() * w;
+    const y = rand() * h;
+    const len = 8 + rand() * 44;
+    const alpha = 0.04 + rand() * 0.07;
+    ctx.fillStyle = rand() > 0.5
+      ? `rgba(115, 86, 56, ${alpha})`
+      : `rgba(255, 248, 236, ${alpha})`;
+    ctx.fillRect(x, y, len, 1 + rand() * 1.5);
+  }
+
+  // Subtle calibrated reference lines every 64px so ground traction & zero-slip walking is unmistakable
+  ctx.strokeStyle = 'rgba(90, 72, 52, 0.14)';
+  ctx.lineWidth = 1;
+  for (let x = 0; x < w; x += 64) {
+    ctx.beginPath();
+    ctx.moveTo(x + 0.5, 0);
+    ctx.lineTo(x + 0.5, h);
+    ctx.stroke();
+  }
+  for (let y = 0; y < h; y += 64) {
+    ctx.beginPath();
+    ctx.moveTo(0, y + 0.5);
+    ctx.lineTo(w, y + 0.5);
+    ctx.stroke();
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(16, 16);
+  tex.anisotropy = 8;
+  return tex;
+}
+
+/**
+ * Procedural daylight coastal sky dome (matches refs/sample.jpg clear blue sky).
+ */
+function createSkyDome() {
+  const geo = new THREE.SphereGeometry(260, 32, 20);
+  const mat = new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    depthWrite: false,
+    uniforms: {
+      topColor: { value: new THREE.Color('#5a9bd4') },
+      midColor: { value: new THREE.Color('#a4c8e8') },
+      horizonColor: { value: new THREE.Color('#e8eef4') },
+      groundColor: { value: new THREE.Color('#cbb89e') },
+    },
+    vertexShader: `
+      varying vec3 vWorldPos;
+      void main() {
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        vWorldPos = wp.xyz;
+        gl_Position = projectionMatrix * viewMatrix * wp;
+      }
+    `,
+    fragmentShader: `
+      uniform vec3 topColor;
+      uniform vec3 midColor;
+      uniform vec3 horizonColor;
+      uniform vec3 groundColor;
+      varying vec3 vWorldPos;
+      void main() {
+        float h = normalize(vWorldPos).y;
+        vec3 col;
+        if (h >= 0.0) {
+          float t1 = smoothstep(0.0, 0.22, h);
+          float t2 = smoothstep(0.18, 0.85, h);
+          col = mix(horizonColor, midColor, t1);
+          col = mix(col, topColor, t2);
+        } else {
+          col = mix(horizonColor, groundColor, smoothstep(0.0, -0.25, h));
+        }
+        gl_FragColor = vec4(col, 1.0);
+      }
+    `,
+  });
+  return new THREE.Mesh(geo, mat);
+}
+
+/**
+ * Subtle translucent wind streamlines blowing into the wind turbine (+Z -> -Z).
+ */
+class WindStreamlines {
+  constructor(count = 42) {
+    this.group = new THREE.Group();
+    this.streaks = [];
+    const mat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.32,
+      depthWrite: false,
+    });
+    const geo = new THREE.CylinderGeometry(0.035, 0.035, 4.2, 5);
+    geo.rotateX(Math.PI / 2);
+
+    for (let i = 0; i < count; i++) {
+      const mesh = new THREE.Mesh(geo, mat.clone());
+      const x = (Math.random() - 0.5) * 20;
+      const y = 1.5 + Math.random() * 19;
+      const z = -12 + Math.random() * 44;
+      mesh.position.set(x, y, z);
+      this.group.add(mesh);
+      this.streaks.push({
+        mesh,
+        speedFactor: 0.75 + Math.random() * 0.55,
+        baseX: x,
+      });
+    }
+  }
+
+  update(dt, windSpeed, active, bodyX) {
+    this.group.visible = active && windSpeed > 0.05;
+    if (!this.group.visible) return;
+
+    this.group.position.x = bodyX;
+    const flowVel = 14.0 * windSpeed;
+
+    for (const s of this.streaks) {
+      // Wind blows from +Z toward -Z into the front of the wind turbine
+      s.mesh.position.z -= flowVel * s.speedFactor * dt;
+      if (s.mesh.position.z < -14) {
+        s.mesh.position.z = 30 + Math.random() * 6;
+        s.mesh.position.y = 1.5 + Math.random() * 19;
+      }
+      // Smooth fade at entry and exit
+      const fadeIn = THREE.MathUtils.smoothstep(32 - s.mesh.position.z, 0, 6);
+      const fadeOut = THREE.MathUtils.smoothstep(s.mesh.position.z + 14, 0, 6);
+      s.mesh.material.opacity = 0.28 * Math.min(1, windSpeed) * fadeIn * fadeOut;
+    }
+  }
+}
+
+// ============================================================================
+// Main Application Bootstrap
+// ============================================================================
+const container = document.getElementById('viewport');
+const renderer = new THREE.WebGLRenderer({
+  antialias: true,
+  powerPreference: 'high-performance',
+});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.06;
+container.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.fog = new THREE.FogExp2('#dde6f0', 0.0042);
+
+// Soft studio/daylight reflections for ABS/POM plastic & frosted PET
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = 0.42;
+
+scene.add(createSkyDome());
+
+// Camera — hero 3/4 view matching refs/sample.jpg (turbine at front-right, walking left)
+const camera = new THREE.PerspectiveCamera(
+  38,
+  window.innerWidth / window.innerHeight,
+  0.2,
+  400
+);
+camera.position.set(22.5, 13.5, 25.0);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.06;
+controls.minPolarAngle = 0;
+controls.maxPolarAngle = Math.PI; // unrestricted vertical orbit (can inspect from underneath)
+controls.minDistance = 8;
+controls.maxDistance = 85;
+controls.target.set(0, 8.8, 1.5);
+controls.update();
+
+// Lighting — warm sunlit key light + cool sky fill + subtle rim
+const hemiLight = new THREE.HemisphereLight('#d6eaff', '#b89f7c', 0.85);
+scene.add(hemiLight);
+
+const sunLight = new THREE.DirectionalLight('#fff6e5', 2.05);
+sunLight.position.set(26, 42, 28);
+sunLight.castShadow = true;
+sunLight.shadow.mapSize.set(2048, 2048);
+sunLight.shadow.camera.near = 5;
+sunLight.shadow.camera.far = 110;
+const dShadow = 26;
+sunLight.shadow.camera.left = -dShadow;
+sunLight.shadow.camera.right = dShadow;
+sunLight.shadow.camera.top = dShadow;
+sunLight.shadow.camera.bottom = -dShadow;
+sunLight.shadow.bias = -0.0004;
+sunLight.shadow.normalBias = 0.025;
+scene.add(sunLight);
+scene.add(sunLight.target);
+
+const rimLight = new THREE.DirectionalLight('#b9dcff', 0.65);
+rimLight.position.set(-22, 16, -24);
+scene.add(rimLight);
+
+// Ground Plane (infinite-scroll tiled workbench/sand surface)
+const groundTex = createGroundTexture();
+const groundSize = 260;
+const groundTileSize = groundSize / 16; // matches repeat 16
+const groundMat = new THREE.MeshStandardMaterial({
+  map: groundTex,
+  roughness: 0.86,
+  metalness: 0.0,
+});
+const groundMesh = new THREE.Mesh(
+  new THREE.PlaneGeometry(groundSize, groundSize),
+  groundMat
+);
+groundMesh.rotation.x = -Math.PI / 2;
+groundMesh.receiveShadow = true;
+scene.add(groundMesh);
+
+// Build Strandbeest Assembly
+const beest = new StrandbeestAssembly();
+scene.add(beest.root);
+
+// Wind Streamlines
+const windLines = new WindStreamlines(42);
+scene.add(windLines.group);
+
+// Run startup math verification and display status in HUD
+const mathCheck = verifyKinematics(1e-5);
+console.log('[Kinematics Self-Check]', mathCheck);
+const verifyBadge = document.getElementById('verify-badge');
+if (verifyBadge) {
+  verifyBadge.textContent = mathCheck.ok
+    ? `剛體檢驗 PASS (最大誤差 ${mathCheck.maxError.toExponential(1)} mm)`
+    : `檢驗異常: ${mathCheck.worstCheck}`;
+  verifyBadge.classList.toggle('pass', mathCheck.ok);
+}
+
+// ============================================================================
+// Raycaster Part Inspector (Click any part to inspect its PDF code & material)
+// ============================================================================
+const raycaster = new THREE.Raycaster();
+const pointer = new THREE.Vector2();
+let pointerDownPos = { x: 0, y: 0 };
+let selectedMeshes = [];
+
+function clearHighlight() {
+  for (const m of selectedMeshes) {
+    if (m.userData.origMaterial) m.material = m.userData.origMaterial;
+  }
+  selectedMeshes = [];
+}
+
+function showInspectorCard(meta) {
+  const card = document.getElementById('part-inspector');
+  if (!meta) {
+    card.classList.add('hidden');
+    return;
+  }
+  document.getElementById('pi-code').textContent = meta.partCode;
+  document.getElementById('pi-name').textContent = meta.partName;
+  document.getElementById('pi-mat').textContent = meta.materialInfo;
+  document.getElementById('pi-step').textContent = `說明書 Step ${meta.assemblyStep}`;
+  card.classList.remove('hidden');
+}
+
+renderer.domElement.addEventListener('pointerdown', (e) => {
+  pointerDownPos = { x: e.clientX, y: e.clientY };
+});
+
+renderer.domElement.addEventListener('pointerup', (e) => {
+  const moveDist = Math.hypot(
+    e.clientX - pointerDownPos.x,
+    e.clientY - pointerDownPos.y
+  );
+  if (moveDist > 5) return; // was an orbit drag, not a click
+
+  const rect = renderer.domElement.getBoundingClientRect();
+  pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+  pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+
+  raycaster.setFromCamera(pointer, camera);
+  const hits = raycaster.intersectObjects(beest.body.children, true);
+  const hit = hits.find((h) => h.object.visible && h.object.userData?.partCode);
+
+  clearHighlight();
+  if (!hit) {
+    showInspectorCard(null);
+    return;
+  }
+
+  // Highlight the clicked part's immediate part group
+  let group = hit.object;
+  while (group.parent && group.parent.userData?.partCode === hit.object.userData.partCode) {
+    group = group.parent;
+  }
+  group.traverse((child) => {
+    if (child.isMesh && child.userData.partCode === hit.object.userData.partCode) {
+      child.material = beest.mats.highlight;
+      selectedMeshes.push(child);
+    }
+  });
+  showInspectorCard(hit.object.userData);
+});
+
+// ============================================================================
+// UI State & Event Bindings
+// ============================================================================
+const state = {
+  powerMode: 'wind',      // 'wind' | 'manual'
+  windOn: true,
+  windSpeed: 1.0,         // 0.0 .. 2.5
+  manualPlaying: true,
+  manualSpeed: 1.0,       // -2.0 .. +2.0 (crank rev/s * factor)
+  followCam: true,
+  currentOmega: 0,        // smoothed crankshaft angular velocity (rad/s)
+};
+
+// Expose debug handle for automated inspection/verification
+window.__strandbeest = { beest, state, camera, controls, scene };
+
+const elModeWind = document.getElementById('btn-mode-wind');
+const elModeManual = document.getElementById('btn-mode-manual');
+const elWindControls = document.getElementById('wind-controls');
+const elManualControls = document.getElementById('manual-controls');
+const elWindToggle = document.getElementById('btn-wind-toggle');
+const elWindSpeed = document.getElementById('slider-wind-speed');
+const elWindSpeedVal = document.getElementById('val-wind-speed');
+const elManualSpeed = document.getElementById('slider-manual-speed');
+const elManualSpeedVal = document.getElementById('val-manual-speed');
+const elManualPlay = document.getElementById('btn-manual-play');
+const elStepSlider = document.getElementById('slider-step');
+const elStepTitle = document.getElementById('step-title');
+const elStepDesc = document.getElementById('step-desc');
+const elExplodeSlider = document.getElementById('slider-explode');
+const elExplodeVal = document.getElementById('val-explode');
+const elBtnExplode = document.getElementById('btn-explode-toggle');
+const elChkFootPath = document.getElementById('chk-footpath');
+const elChkWireframe = document.getElementById('chk-wireframe');
+const elChkXRay = document.getElementById('chk-xray');
+const elChkFollow = document.getElementById('chk-follow');
+const elBtnReset = document.getElementById('btn-reset');
+const elBtnCollapse = document.getElementById('btn-collapse');
+const elPanelBody = document.getElementById('panel-body');
+
+function updateStepInfo(step) {
+  const info = ASSEMBLY_STEPS.find((s) => s.step === step) || ASSEMBLY_STEPS[10];
+  elStepTitle.textContent = info.title;
+  elStepDesc.textContent = info.desc;
+}
+updateStepInfo(11);
+
+function setPowerModeUI(mode) {
+  state.powerMode = mode;
+  beest.setPowerMode(mode);
+  elModeWind.classList.toggle('active', mode === 'wind');
+  elModeManual.classList.toggle('active', mode === 'manual');
+  elWindControls.classList.toggle('hidden', mode !== 'wind');
+  elManualControls.classList.toggle('hidden', mode !== 'manual');
+}
+
+elModeWind.addEventListener('click', () => setPowerModeUI('wind'));
+elModeManual.addEventListener('click', () => setPowerModeUI('manual'));
+
+elWindToggle.addEventListener('click', () => {
+  state.windOn = !state.windOn;
+  elWindToggle.textContent = state.windOn ? '🌬️ 吹風中 (點擊暫停)' : '⏸️ 風力已關閉 (點擊啟動)';
+  elWindToggle.classList.toggle('active', state.windOn);
+});
+
+elWindSpeed.addEventListener('input', (e) => {
+  state.windSpeed = parseFloat(e.target.value);
+  elWindSpeedVal.textContent = `${state.windSpeed.toFixed(1)}×`;
+});
+
+elManualSpeed.addEventListener('input', (e) => {
+  state.manualSpeed = parseFloat(e.target.value);
+  const dirLabel = state.manualSpeed > 0.05 ? '正轉 (左行)' : state.manualSpeed < -0.05 ? '反轉 (右行)' : '停止';
+  elManualSpeedVal.textContent = `${state.manualSpeed.toFixed(1)}× · ${dirLabel}`;
+});
+
+elManualPlay.addEventListener('click', () => {
+  state.manualPlaying = !state.manualPlaying;
+  elManualPlay.textContent = state.manualPlaying ? '🖐️ 手搖中 (點擊暫停)' : '⏸️ 已暫停 (點擊繼續)';
+  elManualPlay.classList.toggle('active', state.manualPlaying);
+});
+
+elStepSlider.addEventListener('input', (e) => {
+  const step = parseInt(e.target.value, 10);
+  beest.setAssemblyStep(step);
+  updateStepInfo(step);
+});
+
+elExplodeSlider.addEventListener('input', (e) => {
+  const v = parseFloat(e.target.value);
+  beest.setExplode(v);
+  elExplodeVal.textContent = `${Math.round(v * 100)}%`;
+  elBtnExplode.classList.toggle('active', v > 0.05);
+});
+
+elBtnExplode.addEventListener('click', () => {
+  const target = beest.explodeAmount > 0.5 ? 0 : 1;
+  elExplodeSlider.value = String(target);
+  elExplodeVal.textContent = `${Math.round(target * 100)}%`;
+  beest.setExplode(target);
+  elBtnExplode.classList.toggle('active', target > 0.5);
+});
+
+elChkFootPath.addEventListener('change', (e) => {
+  beest.showFootPath = e.target.checked;
+  beest.footPathGroup.visible = e.target.checked;
+});
+
+elChkWireframe.addEventListener('change', (e) => {
+  beest.showWireframe = e.target.checked;
+  beest.wireframeGroup.visible = e.target.checked;
+});
+
+elChkXRay.addEventListener('change', (e) => {
+  beest.setXRay(e.target.checked);
+});
+
+elChkFollow.addEventListener('change', (e) => {
+  state.followCam = e.target.checked;
+});
+
+elBtnReset.addEventListener('click', () => {
+  beest.worldX = 0;
+  beest.theta = 0;
+  beest.setAssemblyStep(11);
+  beest.setExplode(0);
+  elStepSlider.value = '11';
+  elExplodeSlider.value = '0';
+  elExplodeVal.textContent = '0%';
+  elBtnExplode.classList.remove('active');
+  updateStepInfo(11);
+  camera.position.set(22.5, 13.5, 25.0);
+  controls.target.set(0, 8.8, 1.5);
+  controls.update();
+});
+
+elBtnCollapse.addEventListener('click', () => {
+  const collapsed = elPanelBody.classList.toggle('hidden');
+  elBtnCollapse.textContent = collapsed ? '展開' : '收合';
+});
+
+document.getElementById('pi-close').addEventListener('click', () => {
+  clearHighlight();
+  showInspectorCard(null);
+});
+
+// Telemetry DOM refs
+const telTheta = document.getElementById('tel-theta');
+const telTurbine = document.getElementById('tel-turbine');
+const telDist = document.getElementById('tel-dist');
+
+// ============================================================================
+// Animation Loop
+// ============================================================================
+const clock = new THREE.Clock();
+let prevWorldX = 0;
+
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.05);
+
+  // Determine target crankshaft angular velocity (rad/s)
+  let targetOmega = 0;
+  const canWalk = beest.assemblyStep >= 6 && beest.explodeAmount < 0.05;
+  if (state.powerMode === 'wind') {
+    if (state.windOn && beest.assemblyStep === 11) {
+      // Positive omega -> CCW from +Z -> walks LEFT (-X) per 1835_beest.pdf!
+      targetOmega = 2.4 * state.windSpeed;
+    }
+  } else {
+    if (state.manualPlaying && beest.assemblyStep >= 6) {
+      targetOmega = 2.6 * state.manualSpeed;
+    }
+  }
+
+  // Smooth inertial spin-up / coast-down
+  const inertia = state.powerMode === 'wind' ? 3.2 : 8.5;
+  state.currentOmega += (targetOmega - state.currentOmega) * Math.min(1, dt * inertia);
+
+  const dTheta = state.currentOmega * dt;
+  beest.update(dTheta, canWalk);
+
+  // Keep camera & shadow frustum smoothly following the walking Strandbeest
+  const dxStep = beest.worldX - prevWorldX;
+  prevWorldX = beest.worldX;
+
+  if (state.followCam && Math.abs(dxStep) > 1e-6) {
+    camera.position.x += dxStep;
+    controls.target.x += dxStep;
+  }
+
+  // Keep shadow camera & infinite ground snapped cleanly around the Strandbeest
+  sunLight.position.x = beest.worldX + 26;
+  sunLight.target.position.x = beest.worldX;
+  sunLight.target.updateMatrixWorld();
+
+  // Snap ground mesh in exact multiples of groundTileSize so texture never jumps or slides!
+  groundMesh.position.x =
+    Math.round(beest.worldX / groundTileSize) * groundTileSize;
+
+  // Wind streamlines
+  windLines.update(
+    dt,
+    state.windSpeed,
+    state.powerMode === 'wind' && state.windOn && beest.assemblyStep === 11,
+    beest.worldX
+  );
+
+  // Telemetry readout
+  const deg = (((beest.theta * 180) / Math.PI) % 360 + 360) % 360;
+  const crankRpm = (state.currentOmega * 60) / (Math.PI * 2);
+  const turbineRpm =
+    state.powerMode === 'wind' ? Math.abs(crankRpm * GEARS.totalRatio) : 0;
+  telTheta.textContent = `${deg.toFixed(0)}°`;
+  telTurbine.textContent =
+    state.powerMode === 'wind'
+      ? `${turbineRpm.toFixed(0)} RPM`
+      : `${crankRpm.toFixed(0)} RPM (手搖)`;
+  telDist.textContent = `${(-beest.worldX * 10).toFixed(0)} mm`;
+
+  controls.update();
+  renderer.render(scene, camera);
+}
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+animate();
+
+  </script>
+  <!-- STRANDBEEST_BUNDLE_END -->
+</body>
+</html>
